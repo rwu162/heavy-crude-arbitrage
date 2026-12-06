@@ -1,12 +1,14 @@
 # Canada–U.S. Heavy Crude Arbitrage Dashboard
 
+**▶ Open the dashboard: https://rwu162.github.io/heavy-crude-arbitrage/**
+
 A screening tool for Canadian heavy crude moving to U.S. refineries. It answers one question: **is the price gap between Hardisty and the refinery bigger than the cost to get there?**
 
 Built entirely on public data. Figures are indicative: they are not bids, offers or netbacks.
 
 ## Open it
 
-- **Live:** the GitHub Pages link for this repo (Settings → Pages).
+- **Live:** https://rwu162.github.io/heavy-crude-arbitrage/
 - **Locally:** open `PETRONAS_Dashboard_v6.html` in a browser. No server is needed.
 
 ## Tabs
