@@ -1,0 +1,7 @@
+# Third-party report: not redistributed. Download link is in DATA_AND_SOURCES.md (section 3).
+sources/
+test/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

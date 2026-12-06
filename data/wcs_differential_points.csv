@@ -1,0 +1,7 @@
+date,location,delivery_month,diff_to_wti_usd_bbl,source_id,reliability
+2026-09-21,Hardisty,prompt,-21.35,SP-0921,primary (S&P Global Platts assessment)
+2026-10-02,Hardisty,Nov 2026,-24.65,BOE-1002,secondary (CalRock via BOE Report / Reuters)
+2026-10-15,Hardisty,Nov 2026,-26.40,BOE-1015,secondary (CalRock via BOE Report / Reuters)
+2026-10-late,Houston,prompt,-23.00,INV-WCS,secondary (news report; verify)
+2026-11-first-week,Hardisty,Dec 2026,-31.00,EN-1111,secondary (EnergyNow; intra-week widest)
+2026-11-12,Hardisty,Dec 2026,-26.60,EN-1111,secondary (CalRock via EnergyNow / Investing.com)

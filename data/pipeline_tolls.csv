@@ -1,0 +1,16 @@
+origin,destination,pipeline,crude,toll_usd_bbl,basis,source_id
+Hardisty,Chicago,Enbridge Mainline/Lakehead,heavy,4.22,International Joint Tariff (uncommitted); CAPP rounded to 5c at 0.73 US$/C$,CAPP-1126
+Hardisty,Cushing,Enbridge (Mainline + Flanagan South),heavy,8.07,International Joint Tariff,CAPP-1126
+Hardisty,Cushing,Keystone (South Bow),heavy,13.90,uncommitted,CAPP-1126
+Hardisty,Wood River,Enbridge/Mustang/Capwood,heavy,6.38,International Joint Tariff,CAPP-1126
+Hardisty,Wood River,Keystone,heavy,12.60,uncommitted,CAPP-1126
+Hardisty,Wood River,Express/Platte,heavy,7.15,10-14 year committed,CAPP-1126
+Hardisty,US Gulf Coast,Enbridge Mainline/Flanagan South/Seaway,heavy,10.38,International Joint Tariff,CAPP-1126
+Hardisty,US Gulf Coast,Keystone,heavy,15.80,20-year committed,CAPP-1126
+Edmonton,Westridge,Trans Mountain,heavy,10.25,uncommitted; excludes port fees,CAPP-1126
+Hardisty,Clearbrook,Enbridge Mainline,heavy,1.87,"Oct 1 2026 heavy rate C$8.5360/m3 + US$5.6607/m3 at 1.40 CAD/USD, /6.28981 bbl per m3 (from v5 ENB table)",ENB-MAINLINE
+Kerrobert,Clearbrook,Enbridge Mainline,heavy,1.64,"Oct 1 2026 heavy rate C$7.3084/m3 + US$5.0687/m3 at 1.40",ENB-MAINLINE
+Edmonton,Clearbrook,Enbridge Mainline,heavy,2.06,"Oct 1 2026 heavy rate C$9.7568/m3 + US$5.9992/m3 at 1.40",ENB-MAINLINE
+Clearbrook,Pine Bend,Minnesota Pipe Line,heavy,0.85,HISTORICAL 2019 rate (FERC No. 14.11.0); current rate NOT found - placeholder,MPL-2019
+Patoka,St. James,Capline,crude,4.98,"listed rate FERC 2.17.0 eff. 2026-07-01 (heavy/light not specified)",CAPLINE-2170
+Patoka,St. James,Capline,heavy,1.50,"PROPOSED 2027 committed: $1.25 + $0.25 viscosity; 10-yr, >=75 kb/d heavy (newsletter report of Dec 1 2026 filing)",CAPLINE-2027

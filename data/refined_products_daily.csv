@@ -1,0 +1,5 @@
+close_date,wti,brent,lls,rbob_nyh,rbob_gulf,ulsd_nyh,ulsd_gulf,heating_oil_gulf,gulf_321_crack_lls,units,source_id
+2026-10-30,107.56,120.15,110.56,3.39,3.17,4.88,4.78,4.65,45.11,crude $/bbl; products $/gal; crack $/bbl,EIA-TIE-1102
+2026-11-09,90.40,91.03,92.40,2.76,2.50,4.25,4.15,4.05,35.77,crude $/bbl; products $/gal; crack $/bbl,EIA-TIE-1110
+2026-11-25,84.02,98.14,86.62,2.44,2.36,3.80,3.62,3.54,30.10,crude $/bbl; products $/gal; crack $/bbl,EIA-TIE-1127
+2026-12-03,84.71,99.52,88.34,2.53,2.40,3.66,3.42,3.43,26.84,crude $/bbl; products $/gal; crack $/bbl,EIA-TIE-1204
