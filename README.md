@@ -36,6 +36,14 @@ python build.py
 
 Then commit **both** your source change and the rebuilt `PETRONAS_Dashboard_v6.html`, so the live page updates.
 
+## Changing the numbers
+
+**All figures are unconfirmed planning estimates** from public sources. None are bids, offers or contract terms.
+
+- **In the dashboard:** click **✎ Edit numbers** (top right). It lists every assumption: prices, costs, hurdle, financing, FX rate, each pipeline toll and transit time, receipt-point adjustments, and buyer bids. Changed values are highlighted, hovering a box shows its default, and **Reset all to defaults** undoes everything. Edits are saved **in your browser only**.
+- **USD / CAD:** the switch in the header shows every arbitrage figure in US$ or C$, at the planning FX rate (editable in the same panel). The Market data source tables stay in US$, as published.
+- **Changing the defaults for everyone:** edit `SCEN` (prices) and `R` (routes, tolls, transit days) at the top of `src/arbitrage.js`, then run `python build.py` and push.
+
 ## Data and sources
 
 - `DATA_AND_SOURCES.md`: every formula, price, toll and assumption, with its source link and reliability.
