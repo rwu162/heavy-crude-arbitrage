@@ -6,10 +6,10 @@ A tool for testing a crude trade from a Canadian supplier to a U.S. refinery: pi
 
 ## How to use it
 
-1. **Map** or **Value chain**: click a **supplier**, then a **refinery**. They connect, and the pipeline options for that trip appear. Click a selection again to clear it.
-2. Pick a pipeline route and press **Confirm route → enter numbers**.
-3. **Economics** opens with that trip loaded and **empty inputs**. Enter the prices, each pipeline toll on the route, and the other costs.
-4. Press **Calculate** to see the margin per barrel, per day and per month, the break-evens, and where the money goes.
+1. **Map**: in the right-hand panel choose a **supplier**, then a **refinery** (or click them on the map; hover the map for details). Purchase is always at **Hardisty**.
+2. The **midstream route** options appear underneath. Choose one and press **Confirm route → enter numbers**. The **Value chain** tab works the same way.
+3. **Economics** opens with that route and **empty inputs**: WCS at Hardisty, markup, one toll per pipeline on the route, Superfund tax, loss allowance & tankage, and optional duties, volume and refinery-check prices.
+4. The red **Calculate** button unlocks only when every required box is filled. Results follow the team's model: WCS + midstream = delivered cost, × (1 + markup) = our price, plus the 3-2-1 refinery check.
 
 The **USD / CAD** switch in the header shows all calculator figures in US$ or C$, at the planning rate next to it.
 

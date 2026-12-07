@@ -1,220 +1,226 @@
 /* ===================== v7 TRADE MODULE =====================
    Sits on top of the v5 dashboard (src/base_v5.html).
-   Flow: pick a supplier -> pick a refinery -> choose and confirm a pipeline route
-   -> Economics opens with that trip and EMPTY inputs -> user enters numbers -> Calculate.
-   All money is stored in US$/bbl and shown in US$ or C$ (header switch, planning FX rate). */
+   Model (team slide "Model Approach"): buy WCS at Hardisty + midstream = delivered cost,
+   x (1 + markup) = our price; refinery check = 3-2-1 product value - our price vs WTI crack.
+   Flow: right panel -> pick supplier -> pick refinery -> pick + confirm a midstream route
+   -> Economics with that route and EMPTY inputs -> Calculate (only when complete).
+   Money is stored in US$ and shown in US$ or C$ (header switch, planning FX rate). */
 (function(){
-const RECEIPT_HUB={Edmonton:'edm',Hardisty:'har',Kerrobert:'ker'};
-const SEL={co:null,caseId:null,origin:null,buyer:null,corr:null};
+const ORIGIN='Hardisty',HUB='har';
+const SEL={co:null,buyer:null,corr:null};
 const V={cur:'USD'};
+const CALC={v:{},legs:{},done:false};
 window.V7=()=>({SEL,CALC});
 
 /* ---------- helpers ---------- */
 const K=()=>V.cur==='CAD'?(+FX||1.4):1, CUR=()=>V.cur==='CAD'?'C$':'US$';
-const toD=v=>v==null||v===''?'':+(v*K()).toFixed(4), fromD=v=>v/K();
+const toD=v=>v==null?'':+(v*K()).toFixed(4), fromD=v=>v/K();
 const fm=v=>(v<-0.004?'−':'')+CUR()+Math.abs(v*K()).toFixed(2);
 const fs=v=>(v<-0.004?'−':v>0.004?'+':'')+Math.abs(v*K()).toFixed(2);
 const fmon=v=>{const a=Math.abs(v*K()),s=v<0?'−':'';return s+CUR()+(a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e3?(a/1e3).toFixed(0)+'k':a.toFixed(0))};
-const caseOf=id=>cases.find(c=>c.id===id),buyerOf=id=>buyers.find(b=>b.id===id),corrOf=id=>corridors.find(k=>k.id===id);
-const coOf=id=>data.find(c=>c.id===id);
+const buyerOf=id=>buyers.find(b=>b.id===id),corrOf=id=>corridors.find(k=>k.id===id);
 const optsFor=bid=>corridors.filter(k=>k.buyers.includes(bid));
-const isCo=id=>!!coOf(id);
-const coName=co=>coNames[co]||(coOf(co)||{}).name||co;
-function defaultOrigin(co){const a=cases.find(c=>c.co===co);if(a)return a.origin;const c=coOf(co),h=c&&c.assets[0]&&c.assets[0][3];return RECEIPT_HUB[h]?h:'Hardisty'}
-function supName(){const a=SEL.caseId&&caseOf(SEL.caseId);return a?a.name:coName(SEL.co)}
-function chooseCorr(){if(!SEL.buyer)return;const o=optsFor(SEL.buyer);if(!o.find(k=>k.id===SEL.corr)){const b=buyerOf(SEL.buyer);SEL.corr=(o.find(k=>k.id===b.corridor)||o[0]||{}).id||null}}
-function legsOf(){return SEL.corr&&SEL.buyer?corridorLegs(SEL.corr,SEL.origin||'Hardisty',SEL.buyer):[]}
-function setSupplier(co,caseId){SEL.co=co;const a=caseId&&caseOf(caseId);SEL.caseId=a?a.id:((cases.find(c=>c.co===co)||{}).id||null);SEL.origin=SEL.caseId?caseOf(SEL.caseId).origin:defaultOrigin(co);chooseCorr();tradeChanged()}
-function clearAll(){Object.keys(SEL).forEach(k=>SEL[k]=null);tradeChanged()}
-function tradeChanged(){CALC.done=false}
+const coName=co=>coNames[co]||(data.find(c=>c.id===co)||{}).name||co;
+const caseFor=co=>cases.find(c=>c.co===co)||null;
+const PRIORITY=['str','bay','ipc'];
+const supplierIds=()=>{const all=Object.keys(coNames);return [...PRIORITY.filter(x=>all.includes(x)),...all.filter(x=>!PRIORITY.includes(x))]};
+/* midstream legs from Hardisty; the two Minnesota Pipe Line segments are one tariff */
+function legsFor(cid,bid){const out=[];corridorLegs(cid,ORIGIN,bid).forEach(l=>{if(l.mpl){if(!out.some(x=>x.mpl))out.push({name:'Minnesota Pipe Line: Clearbrook → Pine Bend',mpl:1})}else out.push({name:l.name})});return out}
+const routePath=(cid,bid)=>ORIGIN+' → '+legsFor(cid,bid).map(l=>l.name.split(':')[0]).join(' → ')+' → '+buyerOf(bid).short;
+function tripCtx(){return{caseId:(caseFor(SEL.co)||{}).id||null,origin:ORIGIN,buyer:SEL.buyer,corr:SEL.corr}}
+function changed(){CALC.done=false}
 
 /* ---------- CSS ---------- */
 const css=document.createElement('style');css.textContent=`
-.tbar{background:#f3f7f4;border:1px solid #dbe7e4;border-radius:8px;padding:10px 12px;margin:0 0 14px}
-.tbar .tsteps{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.tchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9dbd4;background:#fff;border-radius:14px;padding:4px 6px 4px 10px;font-size:11px;color:var(--ink)}
-.tchip.empty{border-style:dashed;color:#7d918d;padding-right:10px}.tchip b{font-weight:600}.tchip button{border:0;background:#eef3f1;border-radius:50%;width:18px;height:18px;line-height:16px;font-size:12px;color:#47605d;cursor:pointer;padding:0}
-.tarrow{color:#9db1ac;font-size:12px}.thint{font-size:11px;color:#47605d;margin:8px 0 0}
-.ropt{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-left:4px solid #c9dbd4;border-radius:6px;padding:10px 12px;margin:0 0 8px;color:var(--ink);cursor:pointer}
-.ropt:hover{background:#f7faf8}.ropt.on{border-left-color:#008c82;background:#eef7f4;box-shadow:0 0 0 1px #008c82 inset}
-.ropt b{font-size:12px}.ropt ol{margin:6px 0 0;padding-left:18px;font-size:11px;color:#47605d;line-height:1.55}.ropt .rmeta{font-size:10.5px;color:#7d918d;margin-top:4px}
-.tconfirm{width:100%;margin-top:6px;background:#0b4f4a!important;color:#fff!important;border-color:#0b4f4a!important;font-weight:bold;padding:11px!important}
-.tconfirm:disabled{opacity:.45}
-#detail .pricebox,#detail #goecon,#detail button[onclick^="buildRoute"],#chaindetail .bigresult,#chaindetail .bigresult+p,#chaindetail #ccecon,#chaindetail #cdecon{display:none!important}
+#explore .layout{grid-template-columns:minmax(300px,1fr) 340px}#explore .layout .sidebar,#togL,#togR{display:none!important}
+#detail.v7p{padding:18px 18px 24px}
+.v7p .psec{margin:0 0 18px}.v7p .phead{display:flex;justify-content:space-between;align-items:baseline;font-size:10.5px;letter-spacing:.09em;color:var(--teal);font-weight:bold;margin:0 0 6px}
+.v7p .phead button{border:0;background:none;color:#47605d;font-size:11px;letter-spacing:0;font-weight:normal;text-decoration:underline;cursor:pointer;padding:0}
+.v7p .pgrp{font-size:10px;color:#7d918d;letter-spacing:.06em;margin:8px 0 2px}
+.v7p .pitem{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-radius:6px;background:none;padding:7px 8px;font-size:13px;color:var(--ink);cursor:pointer}
+.v7p .pitem:hover{background:#f1f6f4}.v7p .pitem i{width:9px;height:9px;border-radius:50%;flex:none}.v7p .pitem.dia i{border-radius:2px;transform:rotate(45deg);width:8px;height:8px}
+.v7p .pitem.on{background:#e6f3ef;font-weight:600}.v7p .pitem.on:after{content:'✓';margin-left:auto;color:var(--teal)}
+.v7p .pnote{font-size:11.5px;color:#6d7f7e;margin:0 0 14px;line-height:1.5}
+.ropt{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-left:4px solid #c9dbd4;border-radius:6px;padding:10px 12px;margin:0 0 8px;color:var(--ink);cursor:pointer;font-size:12.5px}
+.ropt:hover{background:#f7faf8}.ropt.on{border-left-color:#008c82;background:#eef7f4;box-shadow:0 0 0 1px #008c82 inset}.ropt small{display:block;color:#6d7f7e;font-size:11px;margin-top:4px;line-height:1.45}
+.tconfirm{width:100%;margin-top:4px;background:#0b4f4a;color:#fff;border:0;border-radius:6px;font-weight:bold;padding:12px;font-size:13px;cursor:pointer}.tconfirm:disabled{opacity:.35;cursor:not-allowed}
+#chaindetail .bigresult,#chaindetail .bigresult+p,#chaindetail #ccecon,#chaindetail #cdecon{display:none!important}
 .curtog{display:inline-flex;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-left:10px;vertical-align:middle}.curtog button{border:0;background:#fff;padding:6px 11px;font-size:11px;color:var(--ink);cursor:pointer}.curtog button.on{background:var(--ink);color:#fff}
-#calc .econgrid{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:28px;align-items:start}
-#calc .cin label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--ink);margin:0 0 8px}
-#calc .cin label span{flex:1}#calc .cin label small{display:block;font-size:10px;color:#7d918d}
-#calc .cin input{width:110px;border:1px solid #c9dbd4;border-radius:5px;padding:7px;font-size:12px;text-align:right}
-#calc .cin input.miss{border-color:#c0582a;background:#fff3ef}
-#calc .cin select{width:100%;padding:7px;border:1px solid #c9dbd4;border-radius:5px;background:#fff;font-size:12px;margin:3px 0 8px}
-#calc .req{color:#c0582a}
-#calc .calcbtn{width:100%;background:#008c82;color:#fff;border:0;border-radius:6px;padding:13px;font-size:14px;font-weight:bold;cursor:pointer;margin-top:4px}#calc .calcbtn:hover{background:#007a71}
-#calc .calcerr{font-size:11.5px;color:#c0582a;margin:8px 0 0}
-#calc .placeholder{border:1px dashed #c9dbd4;border-radius:8px;padding:40px 24px;text-align:center;color:#7d918d;font-size:13px;line-height:1.7}
-#calc .stale{position:relative}#calc .stale>*{opacity:.35}#calc .stale:after{content:'Inputs changed · press Calculate to update';position:absolute;top:18px;left:50%;transform:translateX(-50%);background:#193c3e;color:#fff;border-radius:14px;padding:6px 14px;font-size:12px;opacity:1}
-#calc .rtable td{font-size:12px;padding:7px 4px;border-bottom:1px dashed var(--line)}#calc .rtable td:last-child{text-align:right;font-variant-numeric:tabular-nums}
-@media(max-width:1000px){#calc .econgrid{grid-template-columns:1fr}}`;document.head.append(css);
+#calc .cgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:stretch}
+#calc .ccard{border:1px solid var(--line);border-radius:8px;padding:14px;background:#fff}#calc .ccard h4{font-size:10.5px;letter-spacing:.09em;color:var(--teal);margin:0 0 10px}
+#calc .ccard label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--ink);margin:0 0 9px}#calc .ccard label span{flex:1;line-height:1.3}#calc .ccard label small{display:block;font-size:10px;color:#7d918d}
+#calc .ccard input{width:92px;border:1px solid #c9dbd4;border-radius:5px;padding:7px;font-size:12px;text-align:right}#calc .ccard input:placeholder-shown.rq{border-color:#e4b9a8}
+#calc .ccard select{width:100%;padding:7px;border:1px solid #c9dbd4;border-radius:5px;background:#fff;font-size:12px;margin:2px 0 9px}#calc .ccard .sl{font-size:11px;color:#47605d}
+#calc .req{color:#c0392b}#calc .ctot{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;font-size:12px;font-weight:bold}
+#calc .gobar{display:flex;align-items:center;gap:16px;margin:16px 0 4px}
+#calc .calcbtn{background:#c0392b;color:#fff;border:0;border-radius:6px;padding:13px 46px;font-size:15px;font-weight:bold;cursor:pointer}#calc .calcbtn:hover:not(:disabled){background:#a93226}#calc .calcbtn:disabled{background:#e3a59d;cursor:not-allowed}
+#calc .gomsg{font-size:12px;color:#a93226}#calc .gomsg.ok{color:#2f7a5a}
+#calc .eq{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;gap:10px;align-items:center;margin:6px 0 16px}
+#calc .eq .bx{border:1px solid var(--line);border-radius:8px;padding:14px;text-align:center;background:#fff}#calc .eq .bx b{display:block;font-size:24px;font-weight:600;color:var(--ink);margin-top:4px}#calc .eq .bx span{font-size:11px;color:#59706c}
+#calc .eq .bx.dark{background:#0b4f4a;border-color:#0b4f4a}#calc .eq .bx.dark b,#calc .eq .bx.dark span{color:#fff}#calc .eq .op{font-size:20px;color:#59706c;font-weight:600}
+#calc .rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+#calc .rt{width:100%;border-collapse:collapse}#calc .rt td{font-size:12px;padding:7px 2px;border-bottom:1px dashed var(--line)}#calc .rt td:last-child{text-align:right;font-variant-numeric:tabular-nums}#calc .rt tr.tot td{font-weight:bold;border-bottom:0;border-top:1px solid var(--line)}
+#calc .placeholder{border:1px dashed #c9dbd4;border-radius:8px;padding:26px;text-align:center;color:#7d918d;font-size:13px}
+@media(max-width:1200px){#calc .cgrid{grid-template-columns:1fr 1fr}#calc .rgrid{grid-template-columns:1fr}}`;document.head.append(css);
 
-/* ---------- navigation: Map · Value chain · Economics ---------- */
+/* ---------- navigation ---------- */
 const nav=document.querySelector('nav.tabs');
 nav.innerHTML='<button data-view="explore">Map</button><button data-view="chain">Value chain</button><button data-view="econ">Economics</button>';
 const _view=view;view=function(v){if(!['explore','chain','econ'].includes(v))v='explore';_view(v);document.querySelectorAll('nav.tabs [data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
- if(v==='econ')renderCalc();if(v==='explore')syncMap(false);if(v==='chain')setTimeout(chainTrade,30)};
+ if(v==='econ')renderCalc();if(v==='explore'){renderPanel();renderMap(false)}if(v==='chain')setTimeout(chainTrade,30)};
 nav.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
 
-/* ---------- header: USD / CAD switch ---------- */
+/* ---------- header: USD / CAD ---------- */
 (function(){const fx=document.getElementById('fxGlobal'),lab=fx&&fx.closest('label');const html=`<span class="curtog" id="curtog" title="Show figures in US$ or C$ (at the planning rate)"><button data-cur="USD" class="on">USD</button><button data-cur="CAD">CAD</button></span>`;
  if(lab)lab.insertAdjacentHTML('afterend',html);else nav.insertAdjacentHTML('afterend',html);
  document.querySelectorAll('#curtog [data-cur]').forEach(b=>b.onclick=()=>{V.cur=b.dataset.cur;document.querySelectorAll('#curtog [data-cur]').forEach(x=>x.classList.toggle('on',x.dataset.cur===V.cur));if(document.getElementById('econ').classList.contains('active'))renderCalc()})})();
 const _sfx=setFX;setFX=function(...a){const r=_sfx.apply(this,a);if(document.getElementById('econ').classList.contains('active'))renderCalc();return r};
 
-/* ---------- MAP ---------- */
-function tradeBar(){const b=SEL.buyer&&buyerOf(SEL.buyer),k=SEL.corr&&corrOf(SEL.corr);
- const chip=(lbl,val,clr)=>val?`<span class="tchip"${clr?'':' style="padding-right:10px"'}><span>${lbl}: <b>${esc(val)}</b></span>${clr?`<button data-clr="${clr}" title="Clear">×</button>`:''}</span>`:`<span class="tchip empty">${lbl}</span>`;
- const hint=!SEL.co&&!SEL.buyer?'Click a supplier, then a refinery, on the map or in the list.':!SEL.buyer?'Now click a refinery to connect it.':!SEL.co?'Now click a supplier to connect it.':'Choose a pipeline route below, then confirm it.';
- return `<div class="tbar"><div class="eyebrow" style="margin-bottom:6px">BUILD A TRADE</div><div class="tsteps">${chip('Supplier',SEL.co&&supName(),'sup')}<span class="tarrow">→</span>${chip('Refinery',b&&b.short,'buy')}<span class="tarrow">→</span>${chip('Pipeline',SEL.co&&b&&k?k.name:null,'')}</div><p class="thint">${hint} Click a selection again to clear it.</p></div>`}
-function bindBar(root){root.querySelectorAll('[data-clr]').forEach(x=>x.onclick=()=>{if(x.dataset.clr==='sup')clearSupplier();else clearBuyer()})}
-function decorate(){const d=document.getElementById('detail');if(!d)return;d.querySelector('.tbar')?.remove();d.insertAdjacentHTML('afterbegin',tradeBar());bindBar(d);
- d.querySelectorAll('[data-case]').forEach(x=>x.onclick=()=>locateAsset(x.dataset.case));syncSide()}
-function syncSide(){document.querySelectorAll('aside.sidebar [data-id]').forEach(x=>{x.classList.toggle('active',x.dataset.id===SEL.co);x.onclick=()=>select(x.dataset.id)});
- document.querySelectorAll('aside.sidebar [data-buyer]').forEach(x=>{x.classList.toggle('active',x.dataset.buyer===SEL.buyer);x.onclick=()=>selectBuyer(x.dataset.buyer)})}
-const _list=list;list=function(...a){const r=_list.apply(this,a);syncSide();return r};
+/* ---------- trade state ---------- */
+function pickSupplier(co){if(SEL.co===co){SEL.co=null}else SEL.co=co;SEL.corr=null;changed();refreshAll(true)}
+function pickBuyer(id){if(SEL.buyer===id){SEL.buyer=null}else SEL.buyer=id;SEL.corr=null;changed();refreshAll(true)}
+function pickCorr(cid){SEL.corr=SEL.corr===cid?null:cid;changed();refreshAll(true)}
+function refreshAll(fit){const act=(document.querySelector('.view.active')||{}).id;if(act==='chain'){chainTrade();return}if(act==='econ'){renderCalc();return}renderPanel();renderMap(fit)}
 
-function connectPanel(){const b=buyerOf(SEL.buyer),a=SEL.caseId&&caseOf(SEL.caseId),opts=optsFor(SEL.buyer);
- return `${tradeBar()}<div class="eyebrow">TRADE ROUTE</div><h2>${esc(supName())} → ${esc(b.short)}</h2><p>${esc(coName(SEL.co))}${a?' · '+esc(a.grade):''}</p>
- <div class="tripsel"><label>Receipt point (where PETRONAS buys)<select id="trOrigin">${RECEIPTS.map(o=>`<option ${o===SEL.origin?'selected':''}>${o}</option>`).join('')}</select></label></div>
- <h3 style="margin:14px 0 8px">Pipeline options · ${opts.length}</h3>
- ${opts.map(k=>`<button class="ropt ${k.id===SEL.corr?'on':''}" data-corr="${k.id}"><b>${esc(k.name)}</b><ol>${corridorLegs(k.id,SEL.origin,SEL.buyer).map(l=>`<li>${esc(l.name)}</li>`).join('')}</ol><div class="rmeta">≈ ${k.days} days in transit · deliver to ${esc(b.short)}</div></button>`).join('')}
- <button class="sbutton tconfirm" id="trConfirm" ${SEL.corr?'':'disabled'}>Confirm route → enter numbers</button>
- <p class="source-context-note">Schematic route. Feeder, pipeline space and buyer acceptance are unconfirmed.</p>`}
-function syncMap(fit){if(!document.getElementById('detail'))return;
- if(SEL.co&&SEL.buyer){chooseCorr();buyerSel=null;corrSel=null;selected=null;regionalFocus=false;feeders.checked=false;
-  routeFocusCase={caseId:SEL.caseId,origin:SEL.origin,buyer:SEL.buyer,corr:SEL.corr};
-  if(map.hasLayer(demandLayer))map.removeLayer(demandLayer);if(map.hasLayer(paddGroup))map.removeLayer(paddGroup);
-  _list();draw();if(fit&&lastTripPts.length>1)map.fitBounds(lastTripPts,{padding:[40,40]});
-  const d=document.getElementById('detail');d.innerHTML=connectPanel();d.scrollTop=0;bindBar(d);
-  d.querySelector('#trOrigin').onchange=e=>{SEL.origin=e.target.value;tradeChanged();syncMap(true)};
-  d.querySelectorAll('[data-corr]').forEach(x=>x.onclick=()=>{SEL.corr=x.dataset.corr;tradeChanged();syncMap(true)});
-  d.querySelector('#trConfirm').onclick=()=>{CALC.done=false;view('econ')};syncSide();return}
- if(!fit)return;
- if(SEL.co){if(SEL.caseId){_loc(SEL.caseId)}else _sel(SEL.co);decorate();return}
- if(SEL.buyer){_sb(SEL.buyer);decorate();return}}
+/* ---------- MAP: right panel (the only list) ---------- */
+const lay=document.querySelector('#explore .layout');
+function renderPanel(){const d=document.getElementById('detail');if(!d)return;d.classList.add('v7p');
+ const sup=SEL.co,buy=SEL.buyer&&buyerOf(SEL.buyer),both=sup&&buy;
+ const supRows=sup?`<button class="pitem on" data-sup="${sup}"><i style="background:${(data.find(c=>c.id===sup)||{}).color||'#9b6bb3'}"></i>${esc(coName(sup))}</button>`
+  :`<div class="pgrp">PRIORITY</div>${supplierIds().map((co,i)=>`${i===PRIORITY.length?'<div class="pgrp">OTHER SELLERS</div>':''}<button class="pitem" data-sup="${co}"><i style="background:${(data.find(c=>c.id===co)||{}).color||'#9b6bb3'}"></i>${esc(coName(co))}</button>`).join('')}`;
+ const buyRows=buy?`<button class="pitem dia on" data-buy="${buy.id}"><i style="background:${PCOL[buy.padd]}"></i>${esc(buy.name)}</button>`
+  :[2,3].map(p=>`<div class="pgrp">${p===2?'MIDWEST · PADD 2':'GULF COAST · PADD 3'}</div>${buyers.filter(b=>b.padd===p).map(b=>`<button class="pitem dia" data-buy="${b.id}"><i style="background:${PCOL[b.padd]}"></i>${esc(b.name)}</button>`).join('')}`).join('');
+ const opts=both?optsFor(buy.id):[];
+ d.innerHTML=`<div class="eyebrow" style="margin-bottom:4px">BUILD A TRADE</div><p class="pnote">Choose a supplier and a refinery, here or on the map. Hover the map for details. Purchase is at ${ORIGIN}.</p>
+ <div class="psec"><div class="phead">1 · SUPPLIER${sup?'<button data-chg="sup">Change</button>':''}</div>${supRows}</div>
+ <div class="psec"><div class="phead">2 · REFINERY${buy?'<button data-chg="buy">Change</button>':''}</div>${buyRows}</div>
+ ${both?`<div class="psec" id="pmid"><div class="phead">3 · MIDSTREAM ROUTE</div><p class="pnote" style="margin-bottom:8px">${opts.length} option${opts.length>1?'s':''} from ${ORIGIN} to ${esc(buy.short)}. Choose one.</p>
+  ${opts.map(k=>`<button class="ropt ${k.id===SEL.corr?'on':''}" data-corr="${k.id}"><b>${esc(k.name)}</b><small>${esc(routePath(k.id,buy.id))}<br>≈ ${k.days} days in transit</small></button>`).join('')}
+  <button class="tconfirm" id="pconfirm" ${SEL.corr?'':'disabled'}>Confirm route → enter numbers</button></div>`:''}`;
+ d.querySelectorAll('[data-sup]').forEach(x=>x.onclick=()=>pickSupplier(x.dataset.sup));
+ d.querySelectorAll('[data-buy]').forEach(x=>x.onclick=()=>pickBuyer(x.dataset.buy));
+ d.querySelectorAll('[data-chg]').forEach(x=>x.onclick=()=>{if(x.dataset.chg==='sup')pickSupplier(SEL.co);else pickBuyer(SEL.buyer)});
+ d.querySelectorAll('[data-corr]').forEach(x=>x.onclick=()=>pickCorr(x.dataset.corr));
+ const pc=d.querySelector('#pconfirm');if(pc)pc.onclick=()=>{changed();view('econ')};
+ if(both&&!SEL.corr){const m=d.querySelector('#pmid');if(m)setTimeout(()=>m.scrollIntoView({behavior:'smooth',block:'nearest'}),50)}}
 
-const _sel=select;select=function(id,...rest){if(id==null)return;if(!isCo(id))return _sel(id,...rest);
- if(SEL.co===id&&rest[0]!==false){clearSupplier();return}
- if(SEL.co!==id)setSupplier(id);
- if(SEL.buyer){syncMap(true);return}
- const r=_sel(id,...rest);decorate();return r};
-const _loc=locateAsset;locateAsset=function(id,...rest){const a=caseOf(id);if(!a)return _loc(id,...rest);
- if(SEL.caseId===id){clearSupplier();return}
- setSupplier(a.co,id);if(SEL.buyer){syncMap(true);return}
- const r=_loc(id,...rest);decorate();return r};
-const _sb=selectBuyer;selectBuyer=function(id,zoom){if(SEL.buyer===id&&zoom!==false){clearBuyer();return}
- if(SEL.buyer!==id){SEL.buyer=id;SEL.corr=null;chooseCorr();tradeChanged()}
- if(SEL.co){syncMap(true);return}
- const r=_sb(id,zoom);decorate();return r};
-const _ov=overview;overview=function(){Object.keys(SEL).forEach(k=>SEL[k]=null);tradeChanged();const r=_ov.apply(this,arguments);decorate();return r};
-function clearSupplier(){SEL.co=SEL.caseId=SEL.origin=null;tradeChanged();clearTripRoute();
- if(document.getElementById('chain').classList.contains('active')){chainTrade();return}
- if(SEL.buyer){_sb(SEL.buyer,false);decorate()}else overview()}
-function clearBuyer(){SEL.buyer=SEL.corr=null;tradeChanged();clearTripRoute();
- if(document.getElementById('chain').classList.contains('active')){chainTrade();return}
- if(SEL.co){if(SEL.caseId)_loc(SEL.caseId);else _sel(SEL.co);decorate()}else overview()}
+/* ---------- MAP: drawing and hover details ---------- */
+const tl=L.layerGroup().addTo(map);
+function supTip(a){const rt=(a.route||[]).map(id=>(routes.find(r=>r.id===id)||{}).name).filter(Boolean);return `<b>${esc(coName(a.co))}</b><br>${esc(a.name)} · ${esc(a.grade)}<br>${esc(String(a.production||'').slice(0,140))}<br>Feeds ${esc(a.origin)}${rt.length?' · '+esc(rt.slice(0,3).join(', ')):''}`}
+function buyTip(b){return `<b>${esc(b.name)}</b><br>${esc(b.owner)} · PADD ${b.padd}<br>${b.coking?b.coking+' kb/sd coking capacity':esc(b.heavy)}<br>Pipelines: ${optsFor(b.id).map(k=>esc(k.name)).join('; ')}`}
+function enrichTips(){drawn.eachLayer(l=>{if(!(l instanceof L.CircleMarker))return;const ll=l.getLatLng(),a=cases.find(c=>Math.abs(c.loc[0]-ll.lat)<1e-6&&Math.abs(c.loc[1]-ll.lng)<1e-6);if(a){l.unbindTooltip();l.bindTooltip(supTip(a),{className:'assettooltip',direction:'top'});l.off('click');l.on('click',()=>pickSupplier(a.co))}});
+ demandLayer.eachLayer(l=>{if(!l.getLatLng)return;const ll=l.getLatLng(),b=buyers.find(b=>b.sites.some(s=>Math.abs(s[1]-ll.lat)<1e-6&&Math.abs(s[2]-ll.lng)<1e-6));if(b){l.unbindTooltip();l.bindTooltip(buyTip(b),{className:'assettooltip',direction:'top'});l.off('click');l.on('click',()=>pickBuyer(b.id))}})}
+const _draw=draw;draw=function(...a){const r=_draw.apply(this,a);enrichTips();return r};
+const _dd=drawDemand;drawDemand=function(...a){const r=_dd.apply(this,a);enrichTips();return r};
+function renderMap(fit){if(!document.getElementById('explore').classList.contains('active'))return;tl.clearLayers();buyerSel=null;corrSel=null;pipeFocus=null;regionalFocus=false;
+ const a=SEL.co&&caseFor(SEL.co),b=SEL.buyer&&buyerOf(SEL.buyer),pts=[];
+ if(a&&b&&SEL.corr){selected=null;routeFocusCase=tripCtx();if(map.hasLayer(demandLayer))map.removeLayer(demandLayer);if(map.hasLayer(paddGroup))map.removeLayer(paddGroup);draw();pts.push(...lastTripPts)}
+ else{routeFocusCase=null;if($('#buyerslayer').checked&&!map.hasLayer(demandLayer))demandLayer.addTo(map);if($('#paddlayer').checked&&!map.hasLayer(paddGroup))paddGroup.addTo(map);
+  if(SEL.co&&priorityOnly&&!PRIORITY_IDS.has(SEL.co)){priorityOnly=false;const p=document.getElementById('priorityOnly');if(p)p.checked=false}
+  selected=SEL.co||null;draw();drawDemand();
+  if(a){cases.filter(c=>c.co===SEL.co).forEach(c=>{L.circleMarker(c.loc,{radius:12,color:'#193c3e',weight:2,fill:false}).addTo(tl);pts.push(c.loc)});L.polyline([a.loc,hubs[ORIGIN]],{color:'#9b8b60',dashArray:'3 7',weight:2.5}).addTo(tl).bindTooltip('To '+ORIGIN+' (purchase point)');}
+  if(b){b.sites.forEach(s=>{L.circleMarker([s[1],s[2]],{radius:13,color:'#193c3e',weight:2,fill:false}).addTo(tl);pts.push([s[1],s[2]])})}
+  if(a&&b)optsFor(b.id).forEach(k=>corridorLegs(k.id,ORIGIN,b.id).forEach(l=>{L.polyline(l.path,{color:'#7d918d',weight:3,opacity:.75,dashArray:'6 6'}).addTo(tl).bindTooltip(k.name+' · click to choose',{sticky:true}).on('click',()=>pickCorr(k.id));pts.push(...l.path)}));
+  if(pts.length)pts.push(hubs[ORIGIN])}
+ L.circleMarker(hubs[ORIGIN],{radius:7,color:'#fff',weight:2,fillColor:'#e3a23b',fillOpacity:1}).addTo(tl).bindTooltip(ORIGIN+' · purchase point');
+ map.invalidateSize(false);if(fit&&pts.length>1)map.fitBounds(pts,{padding:[45,45],maxZoom:6,animate:false})}
+/* map clicks and any v5 entry points feed the same trade */
+select=function(id){if(coNames[id]||data.find(c=>c.id===id))pickSupplier(id)};
+locateAsset=function(id){const a=cases.find(c=>c.id===id);if(a)pickSupplier(a.co)};
+selectBuyer=function(id,zoom){if(zoom===false)return;pickBuyer(id)};
+const _ov=overview;overview=function(){if(document.getElementById('explore').classList.contains('active')){renderPanel();renderMap(false)}else _ov()};
 
-/* ---------- VALUE CHAIN: supplier and refinery connect ---------- */
+/* ---------- VALUE CHAIN ---------- */
 const _cn=chainNode;chainNode=function(id){const n=NODES[id];if(!n)return;
- if(n.kind==='seller'){const co=id.slice(2);if(SEL.co===co){clearSupplier();return}setSupplier(co);chainTrade();return}
- if(n.kind==='buyer'){if(SEL.buyer===id){clearBuyer();return}SEL.buyer=id;SEL.corr=null;chooseCorr();tradeChanged();chainTrade();return}
+ if(n.kind==='seller'){pickSupplier(id.slice(2));return}
+ if(n.kind==='buyer'){pickBuyer(id);return}
  _cn(id)};
-function chainTrade(){if(!document.getElementById('chaindetail'))return;const dt=document.getElementById('chaindetail');
- if(!SEL.co&&!SEL.buyer){chainReset();dt.insertAdjacentHTML('afterbegin',`<div style="grid-column:1/-1">${tradeBar()}</div>`);bindBar(dt);return}
- if(!(SEL.co&&SEL.buyer)){_cn(SEL.co?'s_'+SEL.co:SEL.buyer);dt.insertAdjacentHTML('afterbegin',`<div style="grid-column:1/-1">${tradeBar()}</div>`);bindBar(dt);return}
- chooseCorr();const s='s_'+SEL.co,hub=RECEIPT_HUB[SEL.origin]||'har',ks=SEL.corr?[corrOf(SEL.corr)]:optsFor(SEL.buyer);
- const reach=p=>EDGES.some(e=>e.a===hub&&e.b===p),pp=k=>{const r=k.pipes.filter(reach);return r.length?r:k.pipes};
- const on=new Set([s,hub,SEL.buyer]);ks.forEach(k=>{pp(k).forEach(x=>on.add(x));k.dh.forEach(x=>on.add(x))});
- const eon=new Set();EDGES.forEach((e,i)=>{if((e.a===s&&e.b===hub)||(e.a===hub&&ks.some(k=>pp(k).includes(e.b)))||(ks.some(k=>pp(k).includes(e.a)&&k.dh.includes(e.b)))||(e.b===SEL.buyer&&ks.some(k=>k.dh.includes(e.a))))eon.add(i)});
+function chainTrade(){const dt=document.getElementById('chaindetail');if(!dt)return;
+ const s=SEL.co&&'s_'+SEL.co,b=SEL.buyer&&buyerOf(SEL.buyer);
+ if(!s&&!b){chainReset();dt.innerHTML=`<div><div class="eyebrow">BUILD A TRADE</div><p>Click a seller and a refinery to connect them through ${ORIGIN}.</p></div><div></div>`;return}
+ const ks=b?(SEL.corr?[corrOf(SEL.corr)]:optsFor(b.id)):[];
+ const reach=p=>EDGES.some(e=>e.a===HUB&&e.b===p),pp=k=>{const r=k.pipes.filter(reach);return r.length?r:k.pipes};
+ const on=new Set([HUB]);if(s)on.add(s);if(b)on.add(b.id);ks.forEach(k=>{pp(k).forEach(x=>on.add(x));k.dh.forEach(x=>on.add(x))});
+ const eon=new Set();EDGES.forEach((e,i)=>{if((s&&e.a===s&&e.b===HUB)||(e.a===HUB&&ks.some(k=>pp(k).includes(e.b)))||ks.some(k=>pp(k).includes(e.a)&&k.dh.includes(e.b))||(b&&e.b===b.id&&ks.some(k=>k.dh.includes(e.a))))eon.add(i)});
  chainSel='#trade';chainOn=on;edgeOn=eon;chainPaint();
- const b=buyerOf(SEL.buyer),opts=optsFor(SEL.buyer),k=corrOf(SEL.corr);
- dt.innerHTML=`<div style="grid-column:1/-1">${tradeBar()}</div><div><div class="eyebrow">TRADE ROUTE</div><h3>${esc(supName())} → ${esc(b.short)}</h3>
-  <div class="tripsel"><label>Receipt point<select id="ctOrigin">${RECEIPTS.map(o=>`<option ${o===SEL.origin?'selected':''}>${o}</option>`).join('')}</select></label></div>
-  <p style="margin:10px 0 6px"><b>Pipeline options · ${opts.length}</b></p>${opts.map(x=>`<button class="ropt ${x.id===SEL.corr?'on':''}" data-corr="${x.id}"><b>${esc(x.name)}</b><div class="rmeta">≈ ${x.days} days</div></button>`).join('')}</div>
-  <div><div class="eyebrow">CONFIRMED ROUTE</div>${k?`<h3>${esc(k.name)}</h3><ol class="steps">${tripSteps({caseId:SEL.caseId,origin:SEL.origin,buyer:SEL.buyer,corr:SEL.corr}).map(x=>`<li>${x}</li>`).join('')}</ol>`:'<p>Pick a pipeline route.</p>'}
-  <button class="sbutton tconfirm" id="ctConfirm" ${k?'':'disabled'}>Confirm route → enter numbers</button><button class="linkbtn" id="ctMap" style="margin-top:8px">Show on map →</button></div>`;
- bindBar(dt);dt.querySelector('#ctOrigin').onchange=e=>{SEL.origin=e.target.value;tradeChanged();chainTrade()};
- dt.querySelectorAll('[data-corr]').forEach(x=>x.onclick=()=>{SEL.corr=x.dataset.corr;tradeChanged();chainTrade()});
- dt.querySelector('#ctConfirm').onclick=()=>view('econ');dt.querySelector('#ctMap').onclick=()=>{view('explore');syncMap(true)}}
-const _cr=chainReset;chainReset=function(){_cr()};
+ const nm=`${s?esc(coName(SEL.co)):'<i>pick a seller</i>'} → ${ORIGIN} → ${b?esc(b.short):'<i>pick a refinery</i>'}`;
+ dt.innerHTML=`<div><div class="eyebrow">BUILD A TRADE</div><h3>${nm}</h3>${s&&b?`<p style="margin:10px 0 6px"><b>Midstream route · choose one</b></p>${optsFor(b.id).map(k=>`<button class="ropt ${k.id===SEL.corr?'on':''}" data-corr="${k.id}"><b>${esc(k.name)}</b><small>${esc(routePath(k.id,b.id))} · ≈ ${k.days} days</small></button>`).join('')}`:'<p>Click a box again to clear it.</p>'}</div>
+  <div>${s&&b&&SEL.corr?`<div class="eyebrow">CONFIRMED ROUTE</div><ol class="steps">${tripSteps(tripCtx()).slice(1).map(x=>`<li>${x}</li>`).join('')}</ol>`:''}${s&&b?`<button class="tconfirm" id="ctConfirm" ${SEL.corr?'':'disabled'}>Confirm route → enter numbers</button>`:''}</div>`;
+ dt.querySelectorAll('[data-corr]').forEach(x=>x.onclick=()=>pickCorr(x.dataset.corr));const c=dt.querySelector('#ctConfirm');if(c)c.onclick=()=>{changed();view('econ')}}
 
-/* ---------- ECONOMICS: blank-input trip calculator ---------- */
-const CALC={v:{},legs:{},done:false,stale:false};
+/* ---------- ECONOMICS: the team's model, blank inputs ---------- */
 const econ=document.querySelector('#econ .fullpanel');
 const old=document.createElement('div');old.style.display='none';while(econ.firstChild)old.append(econ.firstChild);econ.append(old);
 const calcEl=document.createElement('div');calcEl.id='calc';econ.prepend(calcEl);
-const F={vol:['Volume','barrels per day',0],hurdle:['Hurdle','minimum margin you need, per bbl',1],
- wcs:['WCS Hardisty benchmark','per bbl',1,1],padj:['Purchase adjustment vs WCS','supplier / receipt point, per bbl (+ premium, − discount)',1],prem:['Sale price vs WCS at refinery','premium (+) or discount (−), per bbl',1,1],
- feeder:['Feeder / truck to receipt point','per bbl',1],terminal:['Terminal & gathering','per bbl',1],other:['Other variable','per bbl',1],loss:['Line loss','% of cargo value',0],days:['Transit + scheduling','days',0],rate:['Financing rate','% per year',0]};
-function inRow(key,lbl,note,money,req,val,legKey){return `<label><span>${lbl}${req?' <b class="req">*</b>':''}<small>${note.replace('per bbl',money?CUR()+'/bbl':'per bbl')}</small></span><input type="number" step="any" ${legKey?`data-leg="${esc(legKey)}"`:`data-k="${key}"`} data-m="${money?1:''}" value="${val==null?'':money?toD(val):val}" placeholder="${req?'required':'blank = 0'}"></label>`}
-function row(key){const [l,n,m,r]=F[key];return inRow(key,l,n,m,r,CALC.v[key])}
-function renderCalc(){const b=SEL.buyer&&buyerOf(SEL.buyer),k=SEL.corr&&corrOf(SEL.corr),legs=legsOf(),ready=!!(SEL.co&&b&&k);
- const supOpts=`<option value="">Choose a supplier…</option>${Object.keys(coNames).map(co=>`<optgroup label="${esc(coNames[co])}">${cases.filter(c=>c.co===co).map(c=>`<option value="${c.id}" ${c.id===SEL.caseId?'selected':''}>${esc(c.name)} · ${c.origin}</option>`).join('')}</optgroup>`).join('')}`;
- const left=`<div class="tripctx"><div class="eyebrow">THIS TRIP</div>
-  <label>Supplier<select id="ccSup">${supOpts}</select></label>
-  <label>Receipt point<select id="ccOrigin" ${SEL.co?'':'disabled'}>${RECEIPTS.map(o=>`<option ${o===SEL.origin?'selected':''}>${o}</option>`).join('')}</select></label>
-  <label>Refinery<select id="ccBuyer"><option value="">Choose a refinery…</option>${[2,3].map(p=>`<optgroup label="PADD ${p} · ${p===2?'Midwest':'Gulf Coast'}">${buyers.filter(x=>x.padd===p).map(x=>`<option value="${x.id}" ${x.id===SEL.buyer?'selected':''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
-  <label>Pipeline route<select id="ccCorr" ${b?'':'disabled'}>${b?optsFor(b.id).map(x=>`<option value="${x.id}" ${x.id===SEL.corr?'selected':''}>${esc(x.name)}</option>`).join(''):'<option>Choose a refinery first</option>'}</select></label>
-  ${ready?`<ol class="steps">${tripSteps({caseId:SEL.caseId,origin:SEL.origin,buyer:SEL.buyer,corr:SEL.corr}).map(x=>`<li>${x}</li>`).join('')}</ol><button class="sbutton" id="ccMap">Show this trip on the map →</button>`:''}</div>`;
- const inputs=ready?`<div class="cin">
-  <div class="tripstep"><div class="eyebrow">1 · VOLUME & HURDLE</div>${row('vol')}${row('hurdle')}</div>
-  <div class="tripstep"><div class="eyebrow">2 · PRICES</div>${row('wcs')}${row('padj')}${row('prem')}</div>
-  <div class="tripstep"><div class="eyebrow">3 · PIPELINE TOLLS · THIS ROUTE</div>${SEL.caseId?row('feeder'):''}${legs.map(l=>inRow('',l.name,'per bbl',1,1,CALC.legs[l.name],l.name)).join('')}</div>
-  <div class="tripstep"><div class="eyebrow">4 · OTHER COSTS</div>${row('terminal')}${row('other')}${row('loss')}${row('days')}${row('rate')}</div>
-  <button class="calcbtn" id="ccGo">Calculate</button><div class="calcerr" id="ccErr"></div>
-  <p style="font-size:10.5px;color:var(--muted);margin-top:10px"><b class="req">*</b> required. Other blank boxes count as 0. Money in ${CUR()} (switch in the header).</p>
-  <button class="linkbtn" id="ccClear">Clear all numbers</button></div>`:'';
- calcEl.innerHTML=`<div class="vhead"><h2>Trip calculator</h2><p>Pick a supplier, refinery and pipeline route (here, on the map or in the value chain), enter the numbers for that trip, then press Calculate.</p></div>
-  <div class="econgrid"><div>${left}${inputs}</div><div style="min-width:0" id="ccOut">${resultsHTML(ready)}</div></div>
-  <div class="callout">Scenario analysis only. Figures are user inputs, not bids, offers or reserved transport.</div>`;
+/* key: [label, note, unit: 'bbl'|'gal'|'pct'|'bd', required] */
+const F={wcs:['WCS at Hardisty','purchase price','bbl',1],vol:['Volume','barrels per day · optional','bd',0],markup:['Markup','% on delivered cost','pct',1],
+ superfund:['Superfund tax','','bbl',1],lossTank:['Loss allowance & tankage','','bbl',1],duties:['Duties','$0 under USMCA · blank = 0','bbl',0],other:['Other midstream','blank = 0','bbl',0],
+ rbob:['RBOB gasoline','NYMEX','gal',0],ulsd:['ULSD diesel','NYMEX','gal',0],wti:['WTI','NYMEX','bbl',0]};
+const unitTxt=u=>u==='bbl'?CUR()+'/bbl':u==='gal'?CUR()+'/gal':u==='pct'?'%':'b/d';
+const money=u=>u==='bbl'||u==='gal';
+function inp(key,label,note,unit,req,val,leg){return `<label><span>${label}${req?' <b class="req">*</b>':''}<small>${[unitTxt(unit),note].filter(Boolean).join(' · ')}</small></span><input type="number" step="any" class="${req?'rq':''}" ${leg?`data-leg="${esc(leg)}"`:`data-k="${key}"`} data-u="${unit}" value="${val==null?'':money(unit)?toD(val):val}" placeholder="${req?'required':'—'}"></label>`}
+const row=k=>{const [l,n,u,r]=F[k];return inp(k,l,n,u,r,CALC.v[k])};
+const legs=()=>SEL.corr&&SEL.buyer?legsFor(SEL.corr,SEL.buyer):[];
+function missing(){const m=[];if(!SEL.co)m.push('supplier');if(!SEL.buyer)m.push('refinery');if(!SEL.corr)m.push('midstream route');
+ ['wcs','markup','superfund','lossTank'].forEach(k=>{if(CALC.v[k]==null)m.push(F[k][0])});legs().forEach(l=>{if(CALC.legs[l.name]==null)m.push(l.name.split(':')[0])});return m}
+function renderCalc(){const b=SEL.buyer&&buyerOf(SEL.buyer),ready=!!(SEL.co&&b&&SEL.corr);
+ const trip=`<div class="ccard"><h4>TRIP</h4>
+  <div class="sl">Supplier</div><select id="ccSup"><option value="">Choose…</option>${supplierIds().map(co=>`<option value="${co}" ${co===SEL.co?'selected':''}>${esc(coName(co))}</option>`).join('')}</select>
+  <div class="sl">Refinery</div><select id="ccBuyer"><option value="">Choose…</option>${[2,3].map(p=>`<optgroup label="PADD ${p}">${buyers.filter(x=>x.padd===p).map(x=>`<option value="${x.id}" ${x.id===SEL.buyer?'selected':''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+  <div class="sl">Midstream route from ${ORIGIN}</div><select id="ccCorr" ${b?'':'disabled'}><option value="">${b?'Choose…':'Choose a refinery first'}</option>${b?optsFor(b.id).map(x=>`<option value="${x.id}" ${x.id===SEL.corr?'selected':''}>${esc(x.name)}</option>`).join(''):''}</select>
+  ${ready?`<p style="font-size:11px;color:#59706c;line-height:1.5;margin:2px 0 8px">${esc(routePath(SEL.corr,SEL.buyer))}</p><button class="linkbtn" id="ccMap" style="margin:0">Show on map →</button>`:''}</div>`;
+ const lg=legs(),mid=ready?lg.map(l=>inp('',l.name.replace(':',','),'','bbl',1,CALC.legs[l.name],l.name)).join(''):'<p style="font-size:12px;color:#7d918d">Choose a route to see its pipelines.</p>';
+ calcEl.innerHTML=`<div class="vhead"><h2>Trip calculator</h2><p>Buy at ${ORIGIN}, add midstream, apply a markup. Enter the numbers for this trip, then press Calculate.</p></div>
+ <div class="cgrid">${trip}
+  <div class="ccard"><h4>1 · PURCHASE & PRICE</h4>${row('wcs')}${row('markup')}${row('vol')}</div>
+  <div class="ccard"><h4>2 · MIDSTREAM</h4>${mid}${ready?row('superfund')+row('lossTank')+row('duties')+row('other')+`<div class="ctot"><span>Midstream total</span><span id="ccMidTot">—</span></div>`:''}</div>
+  <div class="ccard"><h4>3 · REFINERY CHECK · OPTIONAL</h4>${row('rbob')}${row('ulsd')}${row('wti')}<p style="font-size:10.5px;color:#7d918d;margin:4px 0 0">3-2-1 crack: 2 gasoline + 1 diesel. Fill all three to see it.</p></div></div>
+ <div class="gobar"><button class="calcbtn" id="ccGo">Calculate</button><span class="gomsg" id="ccMsg"></span><button class="linkbtn" id="ccClear" style="margin:0 0 0 auto">Clear all numbers</button></div>
+ <div id="ccOut">${CALC.done&&!missing().length?resultsHTML():''}</div>
+ <div class="tnote" style="margin-top:18px;font-size:11.5px;color:#6d7f7e;border-left:3px solid #d9a441;padding:8px 12px;background:#fbf7ec">Scenario analysis only. Every figure is a user input, not a bid, offer or reserved transport.</div>`;
  const q=s=>calcEl.querySelector(s);
- q('#ccSup').onchange=e=>{const a=caseOf(e.target.value);if(a)setSupplier(a.co,a.id);else{SEL.co=SEL.caseId=SEL.origin=null;tradeChanged()}renderCalc()};
- q('#ccOrigin').onchange=e=>{SEL.origin=e.target.value;tradeChanged();renderCalc()};
- q('#ccBuyer').onchange=e=>{SEL.buyer=e.target.value||null;SEL.corr=null;chooseCorr();tradeChanged();renderCalc()};
- q('#ccCorr').onchange=e=>{SEL.corr=e.target.value;tradeChanged();renderCalc()};
- if(q('#ccMap'))q('#ccMap').onclick=()=>{view('explore');syncMap(true)};
- if(!ready)return;
- calcEl.querySelectorAll('.cin input').forEach(i=>i.oninput=()=>{const t=i.value.trim();let v=t===''?null:parseFloat(t);if(v!=null&&isNaN(v))return;if(v!=null&&i.dataset.m)v=fromD(v);if(i.dataset.leg)CALC.legs[i.dataset.leg]=v;else CALC.v[i.dataset.k]=v;i.classList.remove('miss');if(CALC.done){CALC.stale=true;q('#ccOut').classList.add('stale')}});
- q('#ccGo').onclick=()=>{const miss=[];calcEl.querySelectorAll('.cin input').forEach(i=>{const req=i.placeholder==='required';const v=i.dataset.leg?CALC.legs[i.dataset.leg]:CALC.v[i.dataset.k];if(req&&v==null){miss.push(i);i.classList.add('miss')}});
-  if(miss.length){q('#ccErr').textContent=`Fill in ${miss.length} required box${miss.length>1?'es':''} (marked in red).`;miss[0].focus();return}
-  q('#ccErr').textContent='';CALC.done=true;CALC.stale=false;const out=q('#ccOut');out.classList.remove('stale');out.innerHTML=resultsHTML(true);drawWF();out.scrollIntoView({behavior:'smooth',block:'nearest'})};
+ q('#ccSup').onchange=e=>{SEL.co=e.target.value||null;changed();renderCalc()};
+ q('#ccBuyer').onchange=e=>{SEL.buyer=e.target.value||null;SEL.corr=null;changed();renderCalc()};
+ q('#ccCorr').onchange=e=>{SEL.corr=e.target.value||null;changed();renderCalc()};
+ if(q('#ccMap'))q('#ccMap').onclick=()=>view('explore');
+ calcEl.querySelectorAll('.ccard input').forEach(i=>i.oninput=()=>{const t=i.value.trim();let v=t===''?null:parseFloat(t);if(v!=null&&isNaN(v))return;if(v!=null&&money(i.dataset.u))v=fromD(v);if(i.dataset.leg)CALC.legs[i.dataset.leg]=v;else CALC.v[i.dataset.k]=v;if(CALC.done){CALC.done=false;q('#ccOut').innerHTML=''}gate()});
+ q('#ccGo').onclick=()=>{if(missing().length)return;CALC.done=true;q('#ccOut').innerHTML=resultsHTML();drawWF();q('#ccOut').scrollIntoView({behavior:'smooth',block:'start'})};
  q('#ccClear').onclick=()=>{if(!confirm('Clear every number on this page?'))return;CALC.v={};CALC.legs={};CALC.done=false;renderCalc()};
- if(CALC.done)drawWF()}
-function compute(){const g=k=>CALC.v[k]==null?0:CALC.v[k],legs=legsOf().map(l=>({n:l.name,v:CALC.legs[l.name]||0}));
- if(SEL.caseId&&CALC.v.feeder)legs.unshift({n:'Feeder / truck to '+SEL.origin,v:g('feeder')});
- const purchase=g('wcs')+g('padj'),sale=g('wcs')+g('prem'),spread=g('prem')-g('padj'),toll=legs.reduce((s,l)=>s+l.v,0),loss=sale*g('loss')/100,fin=purchase*g('rate')/100*g('days')/365,cost=toll+g('terminal')+g('other')+loss+fin,m=spread-cost,h=g('hurdle'),slope=1+g('rate')/100*g('days')/365;
- return{legs,purchase,sale,spread,toll,loss,fin,cost,m,h,vol:CALC.v.vol,day:CALC.v.vol?m*CALC.v.vol:null,month:CALC.v.vol?m*CALC.v.vol*365/12:null,beAdj:g('padj')+(m-h)/slope,maxToll:toll+(m-h),v:m>=h?'go':m>=0?'marginal':'no'}}
-function resultsHTML(ready){if(!ready)return `<div class="placeholder"><b>No trip selected yet</b><br>Choose a supplier, refinery and pipeline route on the left,<br>or build the trade on the Map or Value chain and press <b>Confirm route</b>.</div>`;
- if(!CALC.done)return `<div class="placeholder"><b>Enter the numbers for this trip, then press Calculate</b><br>Required: WCS benchmark, sale price vs WCS, and each pipeline toll on this route.</div>`;
- const e=compute(),b=buyerOf(SEL.buyer),k=corrOf(SEL.corr),[vc]=VERD[e.v],ht=e.m>=e.h?fm(e.m-e.h)+' above your hurdle':fm(e.h-e.m)+' below your hurdle';
- return `<div class="chartcard"><div class="eyebrow">${esc(supName()).toUpperCase()} → ${esc(b.name).toUpperCase()} · ${esc(k.name).toUpperCase()}</div><div class="verdictrow"><div class="bigresult${e.m<0?' neg':''}">${fm(e.m)}<span style="font-size:13px;color:var(--muted)"> margin per barrel</span></div><span class="vpill ${vc}">${ht}</span></div>
-  <div class="tstats"><div><b>${e.day==null?'—':fmon(e.day)}</b>per day${e.vol?' at '+e.vol.toLocaleString()+' b/d':' (enter a volume)'}</div><div><b>${e.month==null?'—':fmon(e.month)}</b>per month</div><div><b>${fs(e.beAdj)}</b>highest purchase adjustment vs WCS that still clears the hurdle</div><div><b>${fm(Math.max(0,e.maxToll))}</b>highest total pipeline toll that still clears the hurdle (now ${fm(e.toll)})</div></div>
-  <table class="rtable" style="width:100%;margin-top:14px;border-collapse:collapse"><tbody><tr><td>Purchase price at ${SEL.origin}</td><td>${fm(e.purchase)}</td></tr><tr><td>Sale price at ${esc(b.short)}</td><td>${fm(e.sale)}</td></tr><tr><td>Location spread (sale − purchase)</td><td>${fm(e.spread)}</td></tr><tr><td>Pipeline tolls (${e.legs.length} leg${e.legs.length>1?'s':''})</td><td>−${fm(e.toll)}</td></tr><tr><td>Terminal, other, line loss & financing</td><td>−${fm(e.cost-e.toll)}</td></tr><tr><td><b>Margin</b></td><td><b>${fm(e.m)}</b></td></tr></tbody></table></div>
-  <div class="chartcard" style="margin-top:18px"><h3>Where the money goes, per barrel</h3><p class="sub">${CUR()}/bbl · buy at ${fm(e.purchase)} in ${SEL.origin} → sell at ${fm(e.sale)} at ${esc(b.short)}</p><div id="ccWF" style="position:relative"></div></div>`}
-function drawWF(){const host=document.getElementById('ccWF');if(!host)return;const e=compute(),g=k=>CALC.v[k]||0;
- const short=n=>n.replace(/^Enbridge /,'').split(':')[0];
- const steps=[['Location spread',e.spread,'s'],...e.legs.map(l=>[short(l.n),-l.v]),['Terminal',-g('terminal')],['Other',-g('other')],['Line loss',-e.loss],['Financing',-e.fin],['Margin',e.m,'e']];
- const W=Math.max(host.clientWidth||600,320),H=300,m={l:50,r:14,t:26,b:50},iw=W-m.l-m.r,ih=H-m.t-m.b;let run=0;
- const bars=steps.map(([n,v,t])=>{let y0,y1;if(t==='s'){y0=0;y1=v;run=v}else if(t==='e'){y0=0;y1=v}else{y0=run;y1=run+v;run=y1}return{n,v,t,y0,y1}});
- let lo=Math.min(0,...bars.flatMap(x=>[x.y0,x.y1]),e.h),hi=Math.max(0,...bars.flatMap(x=>[x.y0,x.y1]),e.h);const pad=(hi-lo)*.15||1;lo-=pad;hi+=pad;
- const Y=v=>m.t+ih-(v-lo)/(hi-lo)*ih,bw=iw/bars.length,k=K(),span=(hi-lo)*k,st=span>40?10:span>16?4:span>8?2:span>3?1:.5;
- let s=`<svg width="${W}" height="${H}">`;for(let d=Math.ceil(lo*k/st)*st;d<=hi*k+1e-9;d+=st){const v=d/k;s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(d)<1e-9?'#8ca29c':'#eef3f1'}"/><text x="${m.l-6}" y="${Y(v)+3}" font-size="10" text-anchor="end" fill="#6d7f7e">${+d.toFixed(1)}</text>`}
- if(e.h)s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(e.h)}" y2="${Y(e.h)}" stroke="#d9a441" stroke-dasharray="5 4"/><text x="${m.l+4}" y="${Y(e.h)-4}" font-size="10" text-anchor="start" fill="#a77a22">hurdle ${fm(e.h)}</text>`;
- bars.forEach((x,i)=>{const bx=m.l+i*bw+bw*.14,w=bw*.72,top=Y(Math.max(x.y0,x.y1)),h=Math.max(2,Math.abs(Y(x.y0)-Y(x.y1))),fill=x.t==='s'?'#008c82':x.t==='e'?(x.v>=e.h?'#0b4f4a':x.v>=0?'#d9a441':'#c0582a'):'#d98b67';
-  const words=x.n.split(' '),l1=words.slice(0,Math.ceil(words.length/2)).join(' '),l2=words.slice(Math.ceil(words.length/2)).join(' ');
-  s+=`<rect x="${bx}" y="${top}" width="${w}" height="${h}" rx="3" fill="${fill}"/><text x="${bx+w/2}" y="${top-5}" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#193c3e">${fs(x.v)}</text><text x="${bx+w/2}" y="${H-30}" font-size="10" text-anchor="middle" fill="#59706c">${esc(l1)}</text><text x="${bx+w/2}" y="${H-17}" font-size="10" text-anchor="middle" fill="#59706c">${esc(l2)}</text>`});
+ gate();if(CALC.done)drawWF()}
+function gate(){const m=missing(),btn=calcEl.querySelector('#ccGo'),msg=calcEl.querySelector('#ccMsg');btn.disabled=!!m.length;
+ msg.className='gomsg'+(m.length?'':' ok');msg.textContent=m.length?'Still needed: '+m.join(', '):'Ready to calculate';
+ const t=calcEl.querySelector('#ccMidTot');if(t){const e=compute();t.textContent=e.midKnown?fm(e.mid):'—'}}
+function compute(){const g=k=>CALC.v[k]==null?0:CALC.v[k],items=[...legs().map(l=>({n:l.name.split(':')[0],full:l.name,v:CALC.legs[l.name]})),{n:'Superfund tax',v:CALC.v.superfund},{n:'Loss allowance & tankage',v:CALC.v.lossTank},{n:'Duties',v:CALC.v.duties,opt:1},{n:'Other midstream',v:CALC.v.other,opt:1}];
+ const midKnown=items.some(i=>i.v!=null),mid=items.reduce((s,i)=>s+(i.v||0),0),delivered=g('wcs')+mid,price=delivered*(1+g('markup')/100),margin=price-delivered;
+ const crack=['rbob','ulsd','wti'].every(k=>CALC.v[k]!=null)?(()=>{const pv=(2*g('rbob')+g('ulsd'))/3*42;return{pv,ours:pv-price,wtiC:pv-g('wti')}})():null;
+ return{items:items.filter(i=>!i.opt||i.v),mid,midKnown,delivered,price,margin,crack,vol:CALC.v.vol}}
+function resultsHTML(){const e=compute(),b=buyerOf(SEL.buyer),k=corrOf(SEL.corr),c=e.crack;
+ return `<div class="eyebrow" style="margin:18px 0 8px">${esc(coName(SEL.co)).toUpperCase()} → ${ORIGIN.toUpperCase()} → ${esc(b.name).toUpperCase()} · ${esc(k.name).toUpperCase()}</div>
+ <div class="eq"><div class="bx"><span>WCS at ${ORIGIN}</span><b>${fm(CALC.v.wcs)}</b></div><div class="op">+</div><div class="bx"><span>Midstream</span><b>${fm(e.mid)}</b></div><div class="op">=</div><div class="bx"><span>Delivered cost</span><b>${fm(e.delivered)}</b></div><div class="op">× ${(1+CALC.v.markup/100).toFixed(2)} =</div><div class="bx dark"><span>Our price</span><b>${fm(e.price)}</b></div></div>
+ <div class="rgrid">
+  <div class="chartcard"><h3>Midstream (${CUR()}/bbl)</h3><table class="rt"><tbody>${e.items.map(i=>`<tr><td>${esc(i.full||i.n)}</td><td>${fm(i.v||0)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td>${fm(e.mid)}</td></tr></tbody></table></div>
+  <div class="chartcard"><h3>Our margin</h3><table class="rt"><tbody><tr><td>Our price</td><td>${fm(e.price)}</td></tr><tr><td>Less delivered cost</td><td>(${fm(e.delivered)})</td></tr><tr class="tot"><td>Margin per barrel (${CALC.v.markup}% markup)</td><td>${fm(e.margin)}</td></tr>${e.vol?`<tr><td>Per day at ${e.vol.toLocaleString()} b/d</td><td>${fmon(e.margin*e.vol)}</td></tr><tr><td>Per month</td><td>${fmon(e.margin*e.vol*365/12)}</td></tr>`:'<tr><td colspan="2" style="color:#7d918d;text-align:left">Enter a volume to see per day and per month.</td></tr>'}</tbody></table></div>
+  <div class="chartcard"><h3>Refinery check: 3-2-1 crack (${CUR()}/bbl)</h3>${c?`<table class="rt"><tbody><tr><td>Product value (2 gasoline, 1 diesel)</td><td>${fm(c.pv)}</td></tr><tr><td>Less our price</td><td>(${fm(e.price)})</td></tr><tr class="tot"><td>${esc(b.short)} crack on our barrel</td><td>${fm(c.ours)}</td></tr><tr><td>WTI benchmark crack</td><td>${fm(c.wtiC)}</td></tr></tbody></table><p style="font-size:12px;margin:10px 0 0;color:${c.ours>=c.wtiC?'#2f7a5a':'#a93226'}"><b>${c.ours>=c.wtiC?'Refinery earns '+fm(c.ours-c.wtiC)+' more':'Refinery earns '+fm(c.wtiC-c.ours)+' less'}</b> per barrel on our barrel than on WTI.</p>`:'<p class="placeholder" style="padding:16px">Enter RBOB, ULSD and WTI to see the refinery check.</p>'}</div>
+ </div>
+ <div class="chartcard" style="margin-top:16px"><h3>How the price builds up, per barrel</h3><p class="sub">${CUR()}/bbl · from WCS at ${ORIGIN} to our price at ${esc(b.short)}</p><div id="ccWF" style="position:relative"></div></div>`}
+function drawWF(){const host=document.getElementById('ccWF');if(!host)return;const e=compute();
+ const steps=[['WCS at '+ORIGIN,CALC.v.wcs,'s'],...e.items.map(i=>[i.n,i.v||0]),['Delivered cost',e.delivered,'t'],['Markup',e.margin],['Our price',e.price,'e']];
+ const W=Math.max(host.clientWidth||900,360),H=280,m={l:50,r:12,t:24,b:46},iw=W-m.l-m.r,ih=H-m.t-m.b;let run=0;
+ const bars=steps.map(([n,v,t])=>{let y0,y1;if(t==='s'){y0=0;y1=v;run=v}else if(t==='t'||t==='e'){y0=0;y1=v}else{y0=run;y1=run+v;run=y1}return{n,v,t,y0,y1}});
+ const top=Math.max(...bars.map(x=>Math.max(x.y0,x.y1))),lo=Math.min(CALC.v.wcs*.9,...bars.filter(x=>x.t!=='s'&&x.t!=='t'&&x.t!=='e').map(x=>Math.min(x.y0,x.y1))),base=Math.max(0,Math.floor(lo/5)*5),hi=top*1.06;
+ const Y=v=>m.t+ih-(Math.max(v,base)-base)/(hi-base)*ih,bw=iw/bars.length,k=K(),span=(hi-base)*k,st=span>60?20:span>25?10:span>10?5:2;
+ let s=`<svg width="${W}" height="${H}">`;for(let d=Math.ceil(base*k/st)*st;d<=hi*k+1e-9;d+=st){const v=d/k;s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef3f1"/><text x="${m.l-6}" y="${Y(v)+3}" font-size="10" text-anchor="end" fill="#6d7f7e">${+d.toFixed(0)}</text>`}
+ if(base>0)s+=`<text x="${m.l-6}" y="${H-m.b+12}" font-size="9" text-anchor="end" fill="#9aa9a6">axis from ${+(base*k).toFixed(0)}</text>`;
+ bars.forEach((x,i)=>{const bx=m.l+i*bw+bw*.15,w=bw*.7,t=Y(Math.max(x.y0,x.y1)),h=Math.max(2,Math.abs(Y(x.y0)-Y(x.y1))),fill=x.t==='s'?'#35605b':x.t==='t'?'#5d7c78':x.t==='e'?'#0b4f4a':x.n==='Markup'?'#008c82':'#d98b67';
+  const wd=x.n.split(' '),h1=Math.ceil(wd.length/2);
+  s+=`<rect x="${bx}" y="${t}" width="${w}" height="${h}" rx="3" fill="${fill}"/><text x="${bx+w/2}" y="${t-5}" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#193c3e">${x.t?fm(x.v).replace(CUR(),''):fs(x.v)}</text><text x="${bx+w/2}" y="${H-28}" font-size="10" text-anchor="middle" fill="#59706c">${esc(wd.slice(0,h1).join(' '))}</text><text x="${bx+w/2}" y="${H-15}" font-size="10" text-anchor="middle" fill="#59706c">${esc(wd.slice(h1).join(' '))}</text>`});
  host.innerHTML=s+'</svg>'}
 window.addEventListener('resize',()=>{if(CALC.done&&document.getElementById('econ').classList.contains('active'))drawWF()});
 
 /* ---------- start ---------- */
 document.querySelector('header .tag')?.remove();
-view('explore');overview();
+lay&&lay.classList.add('hl');
+(function(){const h=document.querySelector('#explore .vhead p')||document.querySelector('#explore p');if(h)h.textContent='Choose a supplier and a refinery on the right, then pick the midstream route. Hover the map for details.'})();
+setTimeout(()=>map.invalidateSize(false),50);
+view('explore');
 })();
