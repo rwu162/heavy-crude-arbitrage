@@ -58,6 +58,13 @@ const css=document.createElement('style');css.textContent=`
 #calc input[type=number]{-moz-appearance:textfield;appearance:textfield}#calc input[type=number]::-webkit-inner-spin-button,#calc input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .leaflet-tooltip .vtipx{white-space:normal;width:300px;font-size:11px;line-height:1.45;color:#2f4644}.leaflet-tooltip .vtipx hr{border:0;border-top:1px solid #e3ebe8;margin:5px 0}
 #chain .scope .team{display:none!important}
+#chaindetail .chsel{grid-column:1/-1;background:#f3f7f4;border:1px solid #dbe7e4;border-radius:10px;padding:14px 16px}
+.chsel .crow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr auto 1fr;gap:8px;align-items:stretch}.chsel .car{align-self:center;color:#9db1ac;font-size:16px}
+.chsel .cbox{position:relative;background:#fff;border:1px dashed #c9dbd4;border-radius:8px;padding:9px 12px;min-height:58px}.chsel .cbox.imp{border:1px solid #c9dbd4;background:#f9fbfa}.chsel .cbox.imp .cv{color:#2f4644!important;font-weight:500!important}.chsel .cbox.on{border:1px solid #008c82;box-shadow:inset 3px 0 0 #008c82}
+.chsel .cl{font-size:10px;letter-spacing:.08em;color:#6d7f7e;text-transform:uppercase;font-weight:bold}.chsel .cv{font-size:13px;color:var(--ink);margin-top:4px;font-weight:600}.chsel .cbox:not(.on) .cv{color:#b5c3bf;font-weight:normal}.chsel .cs{font-size:10.5px;color:#7d918d;margin-top:2px}
+.chsel .cbox button{position:absolute;top:6px;right:6px;border:0;background:#eef3f1;border-radius:50%;width:18px;height:18px;line-height:16px;font-size:12px;color:#47605d;cursor:pointer;padding:0}
+.chsel .crow2{display:flex;gap:16px;align-items:flex-end;margin-top:12px}.chsel .ropts{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}.chsel .ropt{margin:0}.chsel .cgo{width:260px;flex:none}.chsel .cgo .tconfirm{margin:0}
+@media(max-width:1000px){.chsel .crow{grid-template-columns:1fr 1fr}.chsel .car{display:none}.chsel .crow2{flex-direction:column;align-items:stretch}.chsel .cgo{width:auto}}
 #chain .fullpanel{position:relative}#chreset{position:absolute;top:22px;right:28px;background:#eef1f0;color:#47605d;border:1px solid #d3dcd9;border-radius:6px;padding:7px 16px;font-size:12px;cursor:pointer}#chreset:hover{background:#e2e7e5}#chainchips [data-cc=""]{display:none}
 #econ .fullpanel{padding-top:16px!important;padding-bottom:16px!important;min-height:0!important;margin-bottom:10px!important}#calc .vhead{margin-bottom:10px!important}#calc .vhead h2{font-size:20px;margin:0 0 2px}#calc .vhead p{margin:0;font-size:12.5px}
 #calc .ccard{padding:12px 14px}#calc .ccard label{margin:0 0 6px}#calc .ccard input{padding:6px 7px}#calc .ccard select{padding:6px;margin:2px 0 6px}#calc .gobar{margin:12px 0 0}
@@ -184,12 +191,16 @@ function chainTrade(){const dt=document.getElementById('chaindetail');if(!dt)ret
  if(keep)_cn(lastNode);else dt.innerHTML='<div></div><div></div>';
  chainSel=SEL.corr||'#trade';chainOn=on;edgeOn=eon;chainLinks();
  const b=SEL.buyer&&buyerOf(SEL.buyer),ks=[...new Set(L.map(x=>x.k))].map(corrOf);
- const chip=(lbl,val,key)=>`<span class="tchip${val?'':' empty'}">${lbl}${val?`: <b>${esc(val)}</b> <button data-un="${key}" title="Cancel">×</button>`:''}</span>`;
- const sel=`<div style="grid-column:1/-1;background:#f3f7f4;border:1px solid #dbe7e4;border-radius:8px;padding:12px 14px">
+ const only=f=>{const v=[...new Set(L.map(f))];return v.length===1?v[0]:null},impP=!SEL.pipe&&only(x=>x.p),impD=!SEL.dh&&only(x=>x.d),impB=!SEL.buyer&&only(x=>x.b);
+ const ibox=(lbl,v)=>`<div class="cbox imp"><div class="cl">${lbl}</div><div class="cv">${esc(v)}</div><div class="cs">set by your choices</div></div>`;
+ const box=(lbl,val,key,sub)=>`<div class="cbox${val?' on':''}"><div class="cl">${lbl}</div><div class="cv">${val?esc(val):'—'}</div>${sub?`<div class="cs">${sub}</div>`:''}${val&&key?`<button data-un="${key}" title="Cancel">×</button>`:''}</div>`;
+ const sel=`<div class="chsel">
   <div class="eyebrow" style="margin-bottom:8px">YOUR CHOICES</div>
-  <div style="display:flex;gap:6px;flex-wrap:wrap">${chip('Seller',SEL.co&&coName(SEL.co),'co')}${chip('Pipeline',SEL.pipe&&NODES[SEL.pipe].label,'pipe')}${chip('U.S. hub',SEL.dh&&NODES[SEL.dh].label,'dh')}${chip('Refinery',b&&b.name,'buyer')}${chip('Route',SEL.corr&&corrOf(SEL.corr).name,'corr')}</div>
-  ${L.length?`<p style="margin:10px 0 6px;font-size:12px"><b>${ks.length} possible route${ks.length>1?'s':''}</b>${b?'':' · pick a refinery to narrow it down'}</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px">${ks.map(k=>`<button class="ropt ${k.id===SEL.corr?'on':''}" data-corr="${k.id}" style="margin:0"><b>${esc(k.name)}</b><small>${b?esc(routePath(k.id,b.id))+' · ':''}≈ ${k.days} days</small></button>`).join('')}</div>`:'<p style="font-size:12px;color:#a93226">No route fits these choices.</p>'}
-  ${SEL.co&&b?`<button class="tconfirm" id="ctConfirm" style="margin-top:10px;max-width:320px" ${SEL.corr?'':'disabled'}>${SEL.corr?'Confirm route → enter numbers':'Pick a route to continue'}</button>`:''}</div>`;
+  <div class="crow">${box('1 · Seller',SEL.co&&coName(SEL.co),'co')}<span class="car">→</span>${box('2 · Purchase hub',ORIGIN,null,'fixed')}<span class="car">→</span>${impP?ibox('3 · Export pipeline',NODES[impP].label):box('3 · Export pipeline',SEL.pipe&&NODES[SEL.pipe].label,'pipe')}<span class="car">→</span>${impD?ibox('4 · U.S. hub',NODES[impD].label):box('4 · U.S. hub',SEL.dh&&NODES[SEL.dh].label,'dh')}<span class="car">→</span>${impB?ibox('5 · Refinery',buyerOf(impB).name):box('5 · Refinery',b&&b.name,'buyer')}</div>
+  <div class="crow2"><div style="flex:1;min-width:0"><div class="cl" style="margin:0 0 6px">ROUTE · ${L.length?ks.length+' possible'+(b?'':' · pick a refinery to narrow it down'):'none fits these choices'}</div>
+   <div class="ropts">${ks.map(k=>`<button class="ropt ${k.id===SEL.corr?'on':''}" data-corr="${k.id}"><b>${esc(k.name)}</b><small>${b?esc(routePath(k.id,b.id))+' · ':''}≈ ${k.days} days</small></button>`).join('')}</div></div>
+   <div class="cgo">${SEL.co&&b?`<button class="tconfirm" id="ctConfirm" ${SEL.corr?'':'disabled'}>${SEL.corr?'Confirm route → enter numbers':'Pick a route to continue'}</button>`:`<p class="cs" style="margin:0">Choose a seller and a refinery to continue.</p>`}</div></div></div>`;
+ dt.querySelectorAll('p').forEach(x=>{if(/Contribution at current inputs|illustrative/i.test(x.textContent))x.remove()});
  dt.insertAdjacentHTML('afterbegin',sel);
  dt.querySelectorAll('[data-un]').forEach(x=>x.onclick=()=>{SEL[x.dataset.un]=null;changed();refreshAll(true)});
  dt.querySelectorAll('[data-corr]').forEach(x=>x.onclick=()=>choose('corr',x.dataset.corr));
