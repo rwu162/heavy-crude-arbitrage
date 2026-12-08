@@ -20595,7 +20595,11 @@ chainNode=function(id){const n=NODES[id];if(!n)return;lastNode=id;
  /* purchase hubs: Hardisty is fixed; Edmonton / Kerrobert are not used */};
 chainCorridor=function(cid){choose('corr',cid)};
 chainReset=function(){Object.keys(SEL).forEach(k=>SEL[k]=null);lastNode=null;changed();refreshAll(false)};
-function chainTrade(){const dt=document.getElementById('chaindetail');if(!dt)return;
+/* proposed case, starred like Hardisty: Strathcona and Baytex supply, Pine Bend buyer */
+const PROPOSED={s_str:'Proposed supplier',s_bay:'Proposed supplier',pinebend:'Proposed buyer'};
+function starChain(){Object.entries(PROPOSED).forEach(([id,t])=>{const n=NODES[id],el=document.querySelector(`#chaingrid [data-node="${id}"]`);if(!n||!el||el.querySelector('.star'))return;n.star=1;
+ const sub=n.kind==='buyer'?t+' · '+n.sub:t;el.innerHTML=`${esc(n.label)}<span class="star">★</span><small>${esc(sub)}</small>`})}
+function chainTrade(){const dt=document.getElementById('chaindetail');if(!dt)return;starChain();
  if(!document.getElementById('chreset')){const fp=document.querySelector('#chain .fullpanel');if(fp){fp.insertAdjacentHTML('afterbegin','<button id="chreset" title="Clear every choice">Reset</button>');fp.querySelector('#chreset').onclick=()=>chainReset()}}
  const any=['co','buyer','corr','pipe','dh'].some(k=>SEL[k]);
  if(!any){_cr();chainLinks();dt.innerHTML=`<div><p>Click any box to see what connects to it. Each click stays chosen until you click it again or press Reset. Purchase is at ${ORIGIN}.</p></div><div></div>`;return}
