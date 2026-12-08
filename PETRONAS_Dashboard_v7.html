@@ -20548,13 +20548,13 @@ function renderMap(fit){if(!document.getElementById('explore').classList.contain
  if(a&&b&&SEL.corr){selected=null;routeFocusCase=tripCtx();if(map.hasLayer(demandLayer))map.removeLayer(demandLayer);if(map.hasLayer(paddGroup))map.removeLayer(paddGroup);draw();pts.push(...lastTripPts)}
  else{routeFocusCase=null;if($('#buyerslayer').checked&&!map.hasLayer(demandLayer))demandLayer.addTo(map);if($('#paddlayer').checked&&!map.hasLayer(paddGroup))paddGroup.addTo(map);
   if(SEL.co&&priorityOnly&&!PRIORITY_IDS.has(SEL.co)){priorityOnly=false;const p=document.getElementById('priorityOnly');if(p)p.checked=false}
-  selected=SEL.co||null;draw();drawDemand();
+  selected=null;draw();drawDemand();
   if(a){cases.filter(c=>c.co===SEL.co).forEach(c=>{L.circleMarker(c.loc,{radius:12,color:'#193c3e',weight:2,fill:false}).addTo(tl);pts.push(c.loc)});L.polyline([a.loc,hubs[ORIGIN]],{color:'#9b8b60',dashArray:'3 7',weight:2.5}).addTo(tl).bindTooltip('To '+ORIGIN+' (purchase point)');}
   if(b){b.sites.forEach(s=>{L.circleMarker([s[1],s[2]],{radius:13,color:'#193c3e',weight:2,fill:false}).addTo(tl);pts.push([s[1],s[2]])})}
   if(a&&b)optsFor(b.id).forEach(k=>corridorLegs(k.id,ORIGIN,b.id).forEach(l=>{L.polyline(l.path,{color:'#7d918d',weight:3,opacity:.75,dashArray:'6 6'}).addTo(tl).bindTooltip(k.name+' · click to choose',{sticky:true}).on('click',()=>pickCorr(k.id));pts.push(...l.path)}));
   if(pts.length)pts.push(hubs[ORIGIN])}
  L.circleMarker(hubs[ORIGIN],{radius:7,color:'#fff',weight:2,fillColor:'#e3a23b',fillOpacity:1}).addTo(tl).bindTooltip(ORIGIN+' · purchase point');
- map.invalidateSize(false);if(fit&&pts.length>1)map.fitBounds(pts,{padding:[45,45],maxZoom:6,animate:false})}
+ map.invalidateSize(false);if(fit&&pts.length){/* general view: always keep Western Canada and the U.S. refining regions in sight */const bb=L.latLngBounds([[28,-122],[57,-84]]);pts.forEach(x=>bb.extend(x));map.fitBounds(bb,{padding:[20,20],maxZoom:5,animate:false})}}
 /* map clicks and any v5 entry points feed the same trade */
 select=function(id){if(coNames[id]||data.find(c=>c.id===id))pickSupplier(id)};
 locateAsset=function(id){const a=cases.find(c=>c.id===id);if(a)pickSupplier(a.co)};
