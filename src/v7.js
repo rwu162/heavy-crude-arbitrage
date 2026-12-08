@@ -55,6 +55,7 @@ const css=document.createElement('style');css.textContent=`
 #calc .ccard label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--ink);margin:0 0 9px}#calc .ccard label span{flex:1;line-height:1.3}#calc .ccard label small{display:block;font-size:10px;color:#7d918d}
 #calc .ccard input{width:92px;border:1px solid #c9dbd4;border-radius:5px;padding:7px;font-size:12px;text-align:right}#calc .ccard input:placeholder-shown.rq{border-color:#e4b9a8}
 #calc .ccard select{width:100%;padding:7px;border:1px solid #c9dbd4;border-radius:5px;background:#fff;font-size:12px;margin:2px 0 9px}#calc .ccard .sl{font-size:11px;color:#47605d}
+#calc input[type=number]{-moz-appearance:textfield;appearance:textfield}#calc input[type=number]::-webkit-inner-spin-button,#calc input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 #calc .req{color:#c0392b}#calc .ctot{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;font-size:12px;font-weight:bold}
 #calc .gobar{display:flex;align-items:center;gap:16px;margin:16px 0 4px}
 #calc .calcbtn{background:#c0392b;color:#fff;border:0;border-radius:6px;padding:13px 46px;font-size:15px;font-weight:bold;cursor:pointer}#calc .calcbtn:hover:not(:disabled){background:#a93226}#calc .calcbtn:disabled{background:#e3a59d;cursor:not-allowed}
