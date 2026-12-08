@@ -232,6 +232,9 @@ function fitMap(){if(!lay||!document.getElementById('explore').classList.contain
 window.addEventListener('resize',()=>{fitMap()});
 (function(){const n=document.querySelector('#explore .mapnote');if(n)n.innerHTML=`<div class="krow"><span class="kl"></span>Pipeline</div><div class="krow"><span class="kl" style="border-top:3px dashed #a33da1"></span>Minnesota Pipe Line (access unconfirmed)</div><div class="krow"><span class="kd" style="background:#9b6bb3;border-radius:50%"></span>Supplier<span class="kd" style="background:#e3a23b;border-radius:50%;margin-left:8px"></span>Hardisty (purchase)</div><div class="krow"><span class="kd" style="background:#008c82;transform:rotate(45deg)"></span>Refinery PADD 2<span class="kd" style="background:#5b5fa8;transform:rotate(45deg);margin-left:8px"></span>PADD 3</div>`})();
 
+/* scrolling over a number box must not change its value */
+calcEl.addEventListener('wheel',e=>{if(e.target.matches('input[type=number]')&&document.activeElement===e.target)e.target.blur()},{passive:true});
+
 /* ---------- start ---------- */
 document.querySelector('header .tag')?.remove();
 lay&&lay.classList.add('hl');
