@@ -20471,6 +20471,8 @@ const css=document.createElement('style');css.textContent=`
 #calc .ccard input{width:92px;border:1px solid #c9dbd4;border-radius:5px;padding:7px;font-size:12px;text-align:right}#calc .ccard input:placeholder-shown.rq{border-color:#e4b9a8}
 #calc .ccard select{width:100%;padding:7px;border:1px solid #c9dbd4;border-radius:5px;background:#fff;font-size:12px;margin:2px 0 9px}#calc .ccard .sl{font-size:11px;color:#47605d}
 #calc input[type=number]{-moz-appearance:textfield;appearance:textfield}#calc input[type=number]::-webkit-inner-spin-button,#calc input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.leaflet-tooltip .vtipx{white-space:normal;width:300px;font-size:11px;line-height:1.45;color:#2f4644}.leaflet-tooltip .vtipx hr{border:0;border-top:1px solid #e3ebe8;margin:5px 0}
+#chain .fullpanel{position:relative}#chreset{position:absolute;top:22px;right:28px;background:#eef1f0;color:#47605d;border:1px solid #d3dcd9;border-radius:6px;padding:7px 16px;font-size:12px;cursor:pointer}#chreset:hover{background:#e2e7e5}#chainchips [data-cc=""]{display:none}
 #calc .req{color:#c0392b}#calc .ctot{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;font-size:12px;font-weight:bold}
 #calc .gobar{display:flex;align-items:center;gap:16px;margin:16px 0 4px}
 #calc .calcbtn{background:#c0392b;color:#fff;border:0;border-radius:6px;padding:13px 46px;font-size:15px;font-weight:bold;cursor:pointer}#calc .calcbtn:hover:not(:disabled){background:#a93226}#calc .calcbtn:disabled{background:#e3a59d;cursor:not-allowed}
@@ -20497,9 +20499,9 @@ nav.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view
 const _sfx=setFX;setFX=function(...a){const r=_sfx.apply(this,a);if(document.getElementById('econ').classList.contains('active'))renderCalc();return r};
 
 /* ---------- trade state ---------- */
-function pickSupplier(co){SEL.co=SEL.co===co?null:co;changed();refreshAll(true)}
-function pickBuyer(id){SEL.buyer=SEL.buyer===id?null:id;if(SEL.buyer&&SEL.corr&&!optsFor(SEL.buyer).some(k=>k.id===SEL.corr))SEL.corr=null;changed();refreshAll(true)}
-function pickCorr(cid){SEL.corr=SEL.corr===cid?null:cid;if(SEL.corr&&SEL.buyer&&!corrOf(SEL.corr).buyers.includes(SEL.buyer))SEL.buyer=null;changed();refreshAll(true)}
+function pickSupplier(co){choose('co',co)}
+function pickBuyer(id){choose('buyer',id)}
+function pickCorr(cid){choose('corr',cid)}
 function refreshAll(fit){const act=(document.querySelector('.view.active')||{}).id;if(act==='chain'){chainTrade();return}if(act==='econ'){renderCalc();return}renderPanel();renderMap(fit)}
 
 /* ---------- MAP: right panel (the only list) ---------- */
@@ -20526,8 +20528,8 @@ function renderPanel(){const d=document.getElementById('detail');if(!d)return;d.
 
 /* ---------- MAP: drawing and hover details ---------- */
 const tl=L.layerGroup().addTo(map);
-function supTip(a){return `<b>${esc(coName(a.co))}</b><br>${esc(a.name)}`}
-function buyTip(b){return `<b>${esc(b.name)}</b><br>${b.coking?b.coking+' kb/sd coking':'PADD '+b.padd}`}
+function supTip(a){const c=data.find(x=>x.id===a.co)||{},as=cases.filter(x=>x.co===a.co);return `<div class="vtipx"><b style="font-size:12.5px">${esc(coName(a.co))}</b>${c.kind?' · '+esc(c.kind):''}<br>${esc((c.grades||[]).join(', '))}${c.volume?' · '+esc(c.volume)+' '+esc(c.unit||''):''}<hr><b>This asset:</b> ${esc(a.name)} · ${esc(a.grade)}${a.production?'<br>'+esc(a.production):''}<br>Nearest hub: ${esc(a.origin)}${as.length>1?`<hr><b>All assets</b><br>${as.map(x=>esc(x.name)+' · '+esc(x.grade)+' · '+esc(x.origin)).join('<br>')}`:''}${c.status?`<hr><i>${esc(c.status)}</i>`:''}</div>`}
+function buyTip(b){const f=FIT[b.fit],k=corrOf(b.corridor);return `<div class="vtipx"><b style="font-size:12.5px">${esc(b.name)}</b> · PADD ${b.padd}${f?' · <b>'+esc(f[1])+'</b>':''}<br>${esc(b.loc)} · ${esc(b.owner)}<br>${b.coking?b.coking+' kb/sd coking capacity':esc(b.heavy||'')}<hr>${esc(b.merits||'')}<br><b>Competes with:</b> ${esc(b.competition||'—')}<hr><b>Route:</b> ${esc(b.access||'')}${k?'<br>'+k.steps.map(x=>'· '+esc(x)).join('<br>'):''}</div>`}
 function enrichTips(){drawn.eachLayer(l=>{if(l instanceof L.Polyline&&!(l instanceof L.CircleMarker)){const t=l.getTooltip&&l.getTooltip(),c=t&&t.getContent();if(typeof c==='string'&&c.includes(' · '))t.setContent(c.split(' · ')[0]);return}if(!(l instanceof L.CircleMarker))return;const ll=l.getLatLng(),a=cases.find(c=>Math.abs(c.loc[0]-ll.lat)<1e-6&&Math.abs(c.loc[1]-ll.lng)<1e-6);if(a){l.unbindTooltip();l.bindTooltip(supTip(a),{className:'assettooltip',direction:'top'});l.off('click');l.on('click',()=>pickSupplier(a.co))}});
  demandLayer.eachLayer(l=>{if(!l.getLatLng)return;const ll=l.getLatLng(),b=buyers.find(b=>b.sites.some(s=>Math.abs(s[1]-ll.lat)<1e-6&&Math.abs(s[2]-ll.lng)<1e-6));if(b){l.unbindTooltip();l.bindTooltip(buyTip(b),{className:'assettooltip',direction:'top'});l.off('click');l.on('click',()=>pickBuyer(b.id))}})}
 const _draw=draw;draw=function(...a){const r=_draw.apply(this,a);enrichTips();return r};
@@ -20550,28 +20552,53 @@ locateAsset=function(id){const a=cases.find(c=>c.id===id);if(a)pickSupplier(a.co
 selectBuyer=function(id,zoom){if(zoom===false)return;pickBuyer(id)};
 const _ov=overview;overview=function(){if(document.getElementById('explore').classList.contains('active')){renderPanel();renderMap(false)}else _ov()};
 
-/* ---------- VALUE CHAIN ---------- */
-const _cr=chainReset;
-chainNode=function(id){const n=NODES[id];if(!n)return;
- if(n.kind==='seller'){pickSupplier(id.slice(2));return}
- if(n.kind==='buyer'){pickBuyer(id);return}
- if(id===HUB||['edm','ker'].includes(id))return; /* purchase point is fixed at Hardisty */
- const cur=SEL.corr&&corrOf(SEL.corr);if(cur&&(cur.pipes.includes(id)||cur.dh.includes(id))){pickCorr(SEL.corr);return}
- const pool=SEL.buyer?optsFor(SEL.buyer):corridors,k=pool.find(k=>k.pipes.includes(id)||k.dh.includes(id));if(k)pickCorr(k.id)};
-chainCorridor=function(cid){pickCorr(cid)};
-chainReset=function(){SEL.co=SEL.buyer=SEL.corr=null;changed();chainTrade()};
+/* ---------- VALUE CHAIN ----------
+   v3-style tracing. Every click is a toggle and is remembered until Reset:
+   seller, refinery, pipeline, U.S. delivery hub and route each hold one choice.
+   The chart lights every Hardisty path that fits all current choices. */
+const _cr=chainReset,_cn=chainNode;
+['s_bay','s_tam','s_pla'].forEach(s=>{if(NODES[s]&&!EDGES.some(e=>e.a===s&&e.b===HUB))EDGES.push({a:s,b:HUB,via:'Delivery to Hardisty to confirm',pot:true})});
+SEL.pipe=null;SEL.dh=null;let lastNode=null;
+function paths(){const out=[],sellers=Object.keys(NODES).filter(id=>NODES[id].kind==='seller'&&EDGES.some(e=>e.a===id&&e.b===HUB));
+ corridors.forEach(k=>{const lg=corridorLegs(k.id,ORIGIN,k.buyers[0]).map(l=>l.name).join(' | '),ps=k.pipes.filter(p=>lg.includes(NODES[p].label.split(' /')[0]));
+  (ps.length?ps:k.pipes).filter(p=>EDGES.some(e=>e.a===HUB&&e.b===p)).forEach(p=>k.dh.filter(d=>EDGES.some(e=>e.a===p&&e.b===d)).forEach(d=>k.buyers.filter(b=>EDGES.some(e=>e.a===d&&e.b===b)).forEach(b=>sellers.forEach(s=>out.push({s,p,d,b,k:k.id})))))});
+ return out}
+const ALL=paths();
+const fits=(x,c)=>(!c.co||x.s==='s_'+c.co)&&(!c.buyer||x.b===c.buyer)&&(!c.corr||x.k===c.corr)&&(!c.pipe||x.p===c.pipe)&&(!c.dh||x.d===c.dh);
+const live=()=>ALL.filter(x=>fits(x,SEL));
+/* toggle one choice; if it rules out every path, drop older choices that conflict */
+function choose(key,val){SEL[key]=SEL[key]===val?null:val;
+ if(SEL[key])for(const k of ['corr','dh','pipe','buyer','co']){if(live().length)break;if(k!==key)SEL[k]=null}
+ changed();refreshAll(true)}
+chainNode=function(id){const n=NODES[id];if(!n)return;lastNode=id;
+ if(n.kind==='seller')return choose('co',id.slice(2));
+ if(n.kind==='buyer')return choose('buyer',id);
+ if(['main','key','exp','rail','tm'].includes(id))return choose('pipe',id);
+ if(['clb','chi','cus','stj','hou','ned','pac'].includes(id))return choose('dh',id);
+ /* purchase hubs: Hardisty is fixed; Edmonton / Kerrobert are not used */};
+chainCorridor=function(cid){choose('corr',cid)};
+chainReset=function(){Object.keys(SEL).forEach(k=>SEL[k]=null);lastNode=null;changed();refreshAll(false)};
 function chainTrade(){const dt=document.getElementById('chaindetail');if(!dt)return;
- const s=SEL.co&&'s_'+SEL.co,b=SEL.buyer&&buyerOf(SEL.buyer),k=SEL.corr&&corrOf(SEL.corr);
- if(!s&&!b&&!k){_cr();dt.innerHTML=`<div><div class="eyebrow">BUILD A TRADE</div><p>Click a seller, a refinery and a route. Purchase is at ${ORIGIN}. Click anything again to cancel it.</p></div><div></div>`;return}
- const lg=k?corridorLegs(k.id,ORIGIN,b?b.id:k.buyers[0]).map(l=>l.name).join(' | '):'',used=p=>lg.includes(NODES[p].label.split(' /')[0]),pipes=k?(k.pipes.filter(used).length?k.pipes.filter(used):k.pipes):[];
- const on=new Set([HUB]);if(s)on.add(s);if(b)on.add(b.id);pipes.forEach(x=>on.add(x));if(k)k.dh.forEach(x=>on.add(x));
- const eon=new Set();EDGES.forEach((e,i)=>{if((s&&e.a===s&&e.b===HUB)||(e.a===HUB&&pipes.includes(e.b))||(k&&pipes.includes(e.a)&&k.dh.includes(e.b))||(k&&b&&e.b===b.id&&k.dh.includes(e.a)))eon.add(i)});
- chainSel=k?k.id:'#trade';chainOn=on;edgeOn=eon;chainPaint();
- const nm=`${s?esc(coName(SEL.co)):'<i>pick a seller</i>'} → ${ORIGIN} → ${b?esc(b.short):'<i>pick a refinery</i>'}`;
- const opts=b?optsFor(b.id):[];
- dt.innerHTML=`<div><div class="eyebrow">BUILD A TRADE</div><h3>${nm}</h3>${b?`<p style="margin:10px 0 6px"><b>Midstream route · ${opts.length} option${opts.length>1?'s':''}</b></p>${opts.map(x=>`<button class="ropt ${x.id===SEL.corr?'on':''}" data-corr="${x.id}"><b>${esc(x.name)}</b><small>${esc(routePath(x.id,b.id))} · ≈ ${x.days} days</small></button>`).join('')}`:k?`<p>Route: <b>${esc(k.name)}</b>. Now pick a refinery on this route.</p>`:''}<p style="font-size:11.5px;color:#6d7f7e">Click anything again to cancel it.</p></div>
-  <div>${s&&b&&k?`<div class="eyebrow">CONFIRMED ROUTE</div><ol class="steps">${tripSteps(tripCtx()).slice(1).map(x=>`<li>${x}</li>`).join('')}</ol>`:''}${s&&b?`<button class="tconfirm" id="ctConfirm" ${k?'':'disabled'}>Confirm route → enter numbers</button>`:''}</div>`;
- dt.querySelectorAll('[data-corr]').forEach(x=>x.onclick=()=>pickCorr(x.dataset.corr));const c=dt.querySelector('#ctConfirm');if(c)c.onclick=()=>{changed();view('econ')}}
+ if(!document.getElementById('chreset')){const fp=document.querySelector('#chain .fullpanel');if(fp){fp.insertAdjacentHTML('afterbegin','<button id="chreset" title="Clear every choice">Reset</button>');fp.querySelector('#chreset').onclick=()=>chainReset()}}
+ const any=['co','buyer','corr','pipe','dh'].some(k=>SEL[k]);
+ if(!any){_cr();chainLinks();dt.innerHTML=`<div><p>Click any box to see what connects to it. Each click stays chosen until you click it again or press Reset. Purchase is at ${ORIGIN}.</p></div><div></div>`;return}
+ const L=live(),on=new Set(),eon=new Set(),hit=(a,b)=>EDGES.forEach((e,i)=>{if(e.a===a&&e.b===b)eon.add(i)});
+ L.forEach(x=>{[x.s,HUB,x.p,x.d,x.b].forEach(n=>on.add(n));hit(x.s,HUB);hit(HUB,x.p);hit(x.p,x.d);hit(x.d,x.b)});
+ /* v3 panel for the last box clicked, if it is still chosen */
+ const keep=lastNode&&((NODES[lastNode].kind==='seller'&&SEL.co===lastNode.slice(2))||lastNode===SEL.buyer||lastNode===SEL.pipe||lastNode===SEL.dh);
+ if(keep)_cn(lastNode);else dt.innerHTML='<div></div><div></div>';
+ chainSel=SEL.corr||'#trade';chainOn=on;edgeOn=eon;chainLinks();
+ const b=SEL.buyer&&buyerOf(SEL.buyer),ks=[...new Set(L.map(x=>x.k))].map(corrOf);
+ const chip=(lbl,val,key)=>`<span class="tchip${val?'':' empty'}">${lbl}${val?`: <b>${esc(val)}</b> <button data-un="${key}" title="Cancel">×</button>`:''}</span>`;
+ const sel=`<div style="grid-column:1/-1;background:#f3f7f4;border:1px solid #dbe7e4;border-radius:8px;padding:12px 14px">
+  <div class="eyebrow" style="margin-bottom:8px">YOUR CHOICES</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">${chip('Seller',SEL.co&&coName(SEL.co),'co')}${chip('Pipeline',SEL.pipe&&NODES[SEL.pipe].label,'pipe')}${chip('U.S. hub',SEL.dh&&NODES[SEL.dh].label,'dh')}${chip('Refinery',b&&b.name,'buyer')}${chip('Route',SEL.corr&&corrOf(SEL.corr).name,'corr')}</div>
+  ${L.length?`<p style="margin:10px 0 6px;font-size:12px"><b>${ks.length} possible route${ks.length>1?'s':''}</b>${b?'':' · pick a refinery to narrow it down'}</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px">${ks.map(k=>`<button class="ropt ${k.id===SEL.corr?'on':''}" data-corr="${k.id}" style="margin:0"><b>${esc(k.name)}</b><small>${b?esc(routePath(k.id,b.id))+' · ':''}≈ ${k.days} days</small></button>`).join('')}</div>`:'<p style="font-size:12px;color:#a93226">No route fits these choices.</p>'}
+  ${SEL.co&&b?`<button class="tconfirm" id="ctConfirm" style="margin-top:10px;max-width:320px" ${SEL.corr?'':'disabled'}>${SEL.corr?'Confirm route → enter numbers':'Pick a route to continue'}</button>`:''}</div>`;
+ dt.insertAdjacentHTML('afterbegin',sel);
+ dt.querySelectorAll('[data-un]').forEach(x=>x.onclick=()=>{SEL[x.dataset.un]=null;changed();refreshAll(true)});
+ dt.querySelectorAll('[data-corr]').forEach(x=>x.onclick=()=>choose('corr',x.dataset.corr));
+ const c=dt.querySelector('#ctConfirm');if(c)c.onclick=()=>{changed();view('econ')}}
 
 /* ---------- ECONOMICS: the team's model, blank inputs ---------- */
 const econ=document.querySelector('#econ .fullpanel');
