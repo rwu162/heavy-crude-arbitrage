@@ -77,9 +77,9 @@ nav.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view
 const _sfx=setFX;setFX=function(...a){const r=_sfx.apply(this,a);if(document.getElementById('econ').classList.contains('active'))renderCalc();return r};
 
 /* ---------- trade state ---------- */
-function pickSupplier(co){if(SEL.co===co){SEL.co=null}else SEL.co=co;SEL.corr=null;changed();refreshAll(true)}
-function pickBuyer(id){if(SEL.buyer===id){SEL.buyer=null}else SEL.buyer=id;SEL.corr=null;changed();refreshAll(true)}
-function pickCorr(cid){SEL.corr=SEL.corr===cid?null:cid;changed();refreshAll(true)}
+function pickSupplier(co){SEL.co=SEL.co===co?null:co;changed();refreshAll(true)}
+function pickBuyer(id){SEL.buyer=SEL.buyer===id?null:id;if(SEL.buyer&&SEL.corr&&!optsFor(SEL.buyer).some(k=>k.id===SEL.corr))SEL.corr=null;changed();refreshAll(true)}
+function pickCorr(cid){SEL.corr=SEL.corr===cid?null:cid;if(SEL.corr&&SEL.buyer&&!corrOf(SEL.corr).buyers.includes(SEL.buyer))SEL.buyer=null;changed();refreshAll(true)}
 function refreshAll(fit){const act=(document.querySelector('.view.active')||{}).id;if(act==='chain'){chainTrade();return}if(act==='econ'){renderCalc();return}renderPanel();renderMap(fit)}
 
 /* ---------- MAP: right panel (the only list) ---------- */
@@ -106,9 +106,9 @@ function renderPanel(){const d=document.getElementById('detail');if(!d)return;d.
 
 /* ---------- MAP: drawing and hover details ---------- */
 const tl=L.layerGroup().addTo(map);
-function supTip(a){const rt=(a.route||[]).map(id=>(routes.find(r=>r.id===id)||{}).name).filter(Boolean);return `<b>${esc(coName(a.co))}</b><br>${esc(a.name)} · ${esc(a.grade)}<br>${esc(String(a.production||'').slice(0,140))}<br>Feeds ${esc(a.origin)}${rt.length?' · '+esc(rt.slice(0,3).join(', ')):''}`}
-function buyTip(b){return `<b>${esc(b.name)}</b><br>${esc(b.owner)} · PADD ${b.padd}<br>${b.coking?b.coking+' kb/sd coking capacity':esc(b.heavy)}<br>Pipelines: ${optsFor(b.id).map(k=>esc(k.name)).join('; ')}`}
-function enrichTips(){drawn.eachLayer(l=>{if(!(l instanceof L.CircleMarker))return;const ll=l.getLatLng(),a=cases.find(c=>Math.abs(c.loc[0]-ll.lat)<1e-6&&Math.abs(c.loc[1]-ll.lng)<1e-6);if(a){l.unbindTooltip();l.bindTooltip(supTip(a),{className:'assettooltip',direction:'top'});l.off('click');l.on('click',()=>pickSupplier(a.co))}});
+function supTip(a){return `<b>${esc(coName(a.co))}</b><br>${esc(a.name)}`}
+function buyTip(b){return `<b>${esc(b.name)}</b><br>${b.coking?b.coking+' kb/sd coking':'PADD '+b.padd}`}
+function enrichTips(){drawn.eachLayer(l=>{if(l instanceof L.Polyline&&!(l instanceof L.CircleMarker)){const t=l.getTooltip&&l.getTooltip(),c=t&&t.getContent();if(typeof c==='string'&&c.includes(' · '))t.setContent(c.split(' · ')[0]);return}if(!(l instanceof L.CircleMarker))return;const ll=l.getLatLng(),a=cases.find(c=>Math.abs(c.loc[0]-ll.lat)<1e-6&&Math.abs(c.loc[1]-ll.lng)<1e-6);if(a){l.unbindTooltip();l.bindTooltip(supTip(a),{className:'assettooltip',direction:'top'});l.off('click');l.on('click',()=>pickSupplier(a.co))}});
  demandLayer.eachLayer(l=>{if(!l.getLatLng)return;const ll=l.getLatLng(),b=buyers.find(b=>b.sites.some(s=>Math.abs(s[1]-ll.lat)<1e-6&&Math.abs(s[2]-ll.lng)<1e-6));if(b){l.unbindTooltip();l.bindTooltip(buyTip(b),{className:'assettooltip',direction:'top'});l.off('click');l.on('click',()=>pickBuyer(b.id))}})}
 const _draw=draw;draw=function(...a){const r=_draw.apply(this,a);enrichTips();return r};
 const _dd=drawDemand;drawDemand=function(...a){const r=_dd.apply(this,a);enrichTips();return r};
@@ -131,21 +131,26 @@ selectBuyer=function(id,zoom){if(zoom===false)return;pickBuyer(id)};
 const _ov=overview;overview=function(){if(document.getElementById('explore').classList.contains('active')){renderPanel();renderMap(false)}else _ov()};
 
 /* ---------- VALUE CHAIN ---------- */
-const _cn=chainNode;chainNode=function(id){const n=NODES[id];if(!n)return;
+const _cr=chainReset;
+chainNode=function(id){const n=NODES[id];if(!n)return;
  if(n.kind==='seller'){pickSupplier(id.slice(2));return}
  if(n.kind==='buyer'){pickBuyer(id);return}
- _cn(id)};
+ if(id===HUB||['edm','ker'].includes(id))return; /* purchase point is fixed at Hardisty */
+ const cur=SEL.corr&&corrOf(SEL.corr);if(cur&&(cur.pipes.includes(id)||cur.dh.includes(id))){pickCorr(SEL.corr);return}
+ const pool=SEL.buyer?optsFor(SEL.buyer):corridors,k=pool.find(k=>k.pipes.includes(id)||k.dh.includes(id));if(k)pickCorr(k.id)};
+chainCorridor=function(cid){pickCorr(cid)};
+chainReset=function(){SEL.co=SEL.buyer=SEL.corr=null;changed();chainTrade()};
 function chainTrade(){const dt=document.getElementById('chaindetail');if(!dt)return;
- const s=SEL.co&&'s_'+SEL.co,b=SEL.buyer&&buyerOf(SEL.buyer);
- if(!s&&!b){chainReset();dt.innerHTML=`<div><div class="eyebrow">BUILD A TRADE</div><p>Click a seller and a refinery to connect them through ${ORIGIN}.</p></div><div></div>`;return}
- const ks=b?(SEL.corr?[corrOf(SEL.corr)]:optsFor(b.id)):[];
- const reach=p=>EDGES.some(e=>e.a===HUB&&e.b===p),pp=k=>{const r=k.pipes.filter(reach);return r.length?r:k.pipes};
- const on=new Set([HUB]);if(s)on.add(s);if(b)on.add(b.id);ks.forEach(k=>{pp(k).forEach(x=>on.add(x));k.dh.forEach(x=>on.add(x))});
- const eon=new Set();EDGES.forEach((e,i)=>{if((s&&e.a===s&&e.b===HUB)||(e.a===HUB&&ks.some(k=>pp(k).includes(e.b)))||ks.some(k=>pp(k).includes(e.a)&&k.dh.includes(e.b))||(b&&e.b===b.id&&ks.some(k=>k.dh.includes(e.a))))eon.add(i)});
- chainSel='#trade';chainOn=on;edgeOn=eon;chainPaint();
+ const s=SEL.co&&'s_'+SEL.co,b=SEL.buyer&&buyerOf(SEL.buyer),k=SEL.corr&&corrOf(SEL.corr);
+ if(!s&&!b&&!k){_cr();dt.innerHTML=`<div><div class="eyebrow">BUILD A TRADE</div><p>Click a seller, a refinery and a route. Purchase is at ${ORIGIN}. Click anything again to cancel it.</p></div><div></div>`;return}
+ const lg=k?corridorLegs(k.id,ORIGIN,b?b.id:k.buyers[0]).map(l=>l.name).join(' | '):'',used=p=>lg.includes(NODES[p].label.split(' /')[0]),pipes=k?(k.pipes.filter(used).length?k.pipes.filter(used):k.pipes):[];
+ const on=new Set([HUB]);if(s)on.add(s);if(b)on.add(b.id);pipes.forEach(x=>on.add(x));if(k)k.dh.forEach(x=>on.add(x));
+ const eon=new Set();EDGES.forEach((e,i)=>{if((s&&e.a===s&&e.b===HUB)||(e.a===HUB&&pipes.includes(e.b))||(k&&pipes.includes(e.a)&&k.dh.includes(e.b))||(k&&b&&e.b===b.id&&k.dh.includes(e.a)))eon.add(i)});
+ chainSel=k?k.id:'#trade';chainOn=on;edgeOn=eon;chainPaint();
  const nm=`${s?esc(coName(SEL.co)):'<i>pick a seller</i>'} → ${ORIGIN} → ${b?esc(b.short):'<i>pick a refinery</i>'}`;
- dt.innerHTML=`<div><div class="eyebrow">BUILD A TRADE</div><h3>${nm}</h3>${s&&b?`<p style="margin:10px 0 6px"><b>Midstream route · choose one</b></p>${optsFor(b.id).map(k=>`<button class="ropt ${k.id===SEL.corr?'on':''}" data-corr="${k.id}"><b>${esc(k.name)}</b><small>${esc(routePath(k.id,b.id))} · ≈ ${k.days} days</small></button>`).join('')}`:'<p>Click a box again to clear it.</p>'}</div>
-  <div>${s&&b&&SEL.corr?`<div class="eyebrow">CONFIRMED ROUTE</div><ol class="steps">${tripSteps(tripCtx()).slice(1).map(x=>`<li>${x}</li>`).join('')}</ol>`:''}${s&&b?`<button class="tconfirm" id="ctConfirm" ${SEL.corr?'':'disabled'}>Confirm route → enter numbers</button>`:''}</div>`;
+ const opts=b?optsFor(b.id):[];
+ dt.innerHTML=`<div><div class="eyebrow">BUILD A TRADE</div><h3>${nm}</h3>${b?`<p style="margin:10px 0 6px"><b>Midstream route · ${opts.length} option${opts.length>1?'s':''}</b></p>${opts.map(x=>`<button class="ropt ${x.id===SEL.corr?'on':''}" data-corr="${x.id}"><b>${esc(x.name)}</b><small>${esc(routePath(x.id,b.id))} · ≈ ${x.days} days</small></button>`).join('')}`:k?`<p>Route: <b>${esc(k.name)}</b>. Now pick a refinery on this route.</p>`:''}<p style="font-size:11.5px;color:#6d7f7e">Click anything again to cancel it.</p></div>
+  <div>${s&&b&&k?`<div class="eyebrow">CONFIRMED ROUTE</div><ol class="steps">${tripSteps(tripCtx()).slice(1).map(x=>`<li>${x}</li>`).join('')}</ol>`:''}${s&&b?`<button class="tconfirm" id="ctConfirm" ${k?'':'disabled'}>Confirm route → enter numbers</button>`:''}</div>`;
  dt.querySelectorAll('[data-corr]').forEach(x=>x.onclick=()=>pickCorr(x.dataset.corr));const c=dt.querySelector('#ctConfirm');if(c)c.onclick=()=>{changed();view('econ')}}
 
 /* ---------- ECONOMICS: the team's model, blank inputs ---------- */
