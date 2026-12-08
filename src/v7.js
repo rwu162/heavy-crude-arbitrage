@@ -32,12 +32,16 @@ function changed(){CALC.done=false}
 
 /* ---------- CSS ---------- */
 const css=document.createElement('style');css.textContent=`
-#explore .layout{grid-template-columns:minmax(300px,1fr) 340px}#explore .layout .sidebar,#togL,#togR{display:none!important}
+#explore .layout{grid-template-columns:minmax(300px,1fr) 340px;min-height:0!important;margin-bottom:0!important}
+#explore .vhead{margin-top:10px!important;margin-bottom:8px!important;padding:0!important}#explore .vhead h2{font-size:20px;margin:0 0 2px}#explore .vhead p{margin:0;font-size:12.5px}
+#explore .mapnote{position:absolute!important;left:10px!important;bottom:24px!important;top:auto!important;right:auto!important;z-index:500;width:auto!important;max-width:calc(100% - 20px)!important;padding:8px 11px!important;font-size:11px!important;line-height:1.35!important;white-space:normal!important;background:rgba(255,255,255,.95)!important;border:1px solid var(--line);border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+#explore .mapnote .krow{display:flex;align-items:center;gap:7px;margin:3px 0;color:#2f4644}#explore .mapnote .kl{display:inline-block;width:20px;border-top:3px solid #228eae;flex:none}#explore .mapnote .kd{width:9px;height:9px;flex:none;display:inline-block}
+#explore .maptools{display:none!important}#explore .layout .sidebar,#togL,#togR{display:none!important}
 #detail.v7p{padding:18px 18px 24px}
 .v7p .psec{margin:0 0 18px}.v7p .phead{display:flex;justify-content:space-between;align-items:baseline;font-size:10.5px;letter-spacing:.09em;color:var(--teal);font-weight:bold;margin:0 0 6px}
 .v7p .phead button{border:0;background:none;color:#47605d;font-size:11px;letter-spacing:0;font-weight:normal;text-decoration:underline;cursor:pointer;padding:0}
 .v7p .pgrp{font-size:10px;color:#7d918d;letter-spacing:.06em;margin:8px 0 2px}
-.v7p .pitem{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-radius:6px;background:none;padding:7px 8px;font-size:13px;color:var(--ink);cursor:pointer}
+.v7p .pitem{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-radius:6px;background:none;padding:5px 8px;font-size:13px;color:var(--ink);cursor:pointer}
 .v7p .pitem:hover{background:#f1f6f4}.v7p .pitem i{width:9px;height:9px;border-radius:50%;flex:none}.v7p .pitem.dia i{border-radius:2px;transform:rotate(45deg);width:8px;height:8px}
 .v7p .pitem.on{background:#e6f3ef;font-weight:600}.v7p .pitem.on:after{content:'✓';margin-left:auto;color:var(--teal)}
 .v7p .pnote{font-size:11.5px;color:#6d7f7e;margin:0 0 14px;line-height:1.5}
@@ -67,7 +71,7 @@ const css=document.createElement('style');css.textContent=`
 const nav=document.querySelector('nav.tabs');
 nav.innerHTML='<button data-view="explore">Map</button><button data-view="chain">Value chain</button><button data-view="econ">Economics</button>';
 const _view=view;view=function(v){if(!['explore','chain','econ'].includes(v))v='explore';_view(v);document.querySelectorAll('nav.tabs [data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
- if(v==='econ')renderCalc();if(v==='explore'){renderPanel();renderMap(false)}if(v==='chain')setTimeout(chainTrade,30)};
+ if(v==='econ')renderCalc();if(v==='explore'){fitMap();renderPanel();renderMap(false)}if(v==='chain')setTimeout(chainTrade,30)};
 nav.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
 
 /* ---------- header: USD / CAD ---------- */
@@ -221,6 +225,11 @@ function drawWF(){const host=document.getElementById('ccWF');if(!host)return;con
   s+=`<rect x="${bx}" y="${t}" width="${w}" height="${h}" rx="3" fill="${fill}"/><text x="${bx+w/2}" y="${t-5}" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#193c3e">${x.t?fm(x.v).replace(CUR(),''):fs(x.v)}</text><text x="${bx+w/2}" y="${H-28}" font-size="10" text-anchor="middle" fill="#59706c">${esc(wd.slice(0,h1).join(' '))}</text><text x="${bx+w/2}" y="${H-15}" font-size="10" text-anchor="middle" fill="#59706c">${esc(wd.slice(h1).join(' '))}</text>`});
  host.innerHTML=s+'</svg>'}
 window.addEventListener('resize',()=>{if(CALC.done&&document.getElementById('econ').classList.contains('active'))drawWF()});
+
+/* ---------- fit the map page to the window (no page scrolling) ---------- */
+function fitMap(){if(!lay||!document.getElementById('explore').classList.contains('active'))return;const top=lay.getBoundingClientRect().top+window.scrollY,h=Math.max(360,window.innerHeight-top-14);lay.style.height=h+'px';const m=document.getElementById('map');if(m)m.style.height='100%';map.invalidateSize(false)}
+window.addEventListener('resize',()=>{fitMap()});
+(function(){const n=document.querySelector('#explore .mapnote');if(n)n.innerHTML=`<div class="krow"><span class="kl"></span>Pipeline</div><div class="krow"><span class="kl" style="border-top:3px dashed #a33da1"></span>Minnesota Pipe Line (access unconfirmed)</div><div class="krow"><span class="kd" style="background:#9b6bb3;border-radius:50%"></span>Supplier<span class="kd" style="background:#e3a23b;border-radius:50%;margin-left:8px"></span>Hardisty (purchase)</div><div class="krow"><span class="kd" style="background:#008c82;transform:rotate(45deg)"></span>Refinery PADD 2<span class="kd" style="background:#5b5fa8;transform:rotate(45deg);margin-left:8px"></span>PADD 3</div>`})();
 
 /* ---------- start ---------- */
 document.querySelector('header .tag')?.remove();
